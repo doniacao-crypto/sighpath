@@ -99,3 +99,8 @@ docs/local/
 
 # Patient records, user accounts and local run data (PHI - never commit)
 data/
+
+# Local deployment helpers (not part of the project)
+.vercel_watch.py
+.check_deploy.py
+.vercel-deploy.log
