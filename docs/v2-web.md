@@ -99,9 +99,14 @@ data residency, lawful basis and explicit consent, a retention and deletion
 policy, breach notification, and BAAs for US clinics. That work is still open —
 **A-14**, **A-16**, **A-17** and **A-18** in `docs/BACKLOG.md`.
 
-A browser app must not hold clinical data before that work is done, so v2 holds
-no clinical data at all: no server, no database, no account, and nothing
-persisted beyond the tab it runs in.
+A browser app must not hold clinical data before that work is done, so the
+browser version has **no server, no database and no account**. It does keep a
+**local patient list** — the operator's own labels, in the browser's storage, on
+the operator's own machine — so that a session can be filed under the patient it
+belongs to and the history can be read per patient. That list is unencrypted, is
+not backed up, does not sync between machines, and is a convenience label, not a
+clinical record. Nothing about a patient is sent anywhere: there is nowhere for it
+to be sent to.
 
 ## Deployment on Vercel
 

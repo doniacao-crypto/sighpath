@@ -6,12 +6,18 @@ import type { ProtocolSession } from "../lib/types";
 
 export interface HistoryPanelProps {
   sessions: ProtocolSession[];
+  /** Whose runs are shown; "All patients" when no patient is selected. */
+  patientLabel: string;
+  /** Open the patient list, to choose whose runs to show. */
+  onShowPatients(): void;
   onDelete(id: string): void;
   onClose(): void;
 }
 
 export function HistoryPanel({
   sessions,
+  patientLabel,
+  onShowPatients,
   onDelete,
   onClose,
 }: HistoryPanelProps) {
@@ -30,11 +36,20 @@ export function HistoryPanel({
         <div>
           <h2 className="sp-subtitle">Session history</h2>
           <p className="sp-text-dim">
-            The last {sessions.length === 0 ? "0" : sessions.length} run
+            {patientLabel} · the last{" "}
+            {sessions.length === 0 ? "0" : sessions.length} run
             {sessions.length === 1 ? "" : "s"} stored in this browser. Nothing
             is sent anywhere.
           </p>
         </div>
+        <button
+          type="button"
+          className="sp-button"
+          onClick={onShowPatients}
+          title="Choose whose runs the history shows"
+        >
+          Choose patient
+        </button>
         <button type="button" className="sp-button" onClick={onClose}>
           Close
         </button>

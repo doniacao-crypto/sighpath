@@ -1,0 +1,147 @@
+/**
+ * The patient list, kept in this browser.
+ *
+ * The browser version has no server and no database: the patient list and the runs filed
+ * under each patient live in the operator's own browser storage. That keeps the promise the
+ * app makes on its home screen - nothing is sent anywhere - while still letting a clinic
+ * file a session under the patient it belongs to.
+ *
+ * Hosted patient data is a different matter: it needs the access control, audit trail,
+ * residency and deletion design in docs/adr/0005-phi-regulatory-posture.md before any of it
+ * leaves the machine. Until then this list is a local label, not a clinical record.
+ */
+
+import type { Patient, ProtocolSession } from "./types";
+
+/** Where the patient list is kept. */
+export const PATIENT_STORAGE_KEY = "sightpath.patients";
+
+/** The patients, oldest first. */
+export function loadPatients(): Patient[] {
+  try {
+    const raw = window.localStorage.getItem(PATIENT_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(isPatient);
+  } catch {
+    return [];
+  }
+}
+
+/** Keep the patient list. Returns false when the browser refused to store it. */
+export function savePatients(patients: Patient[]): boolean {
+  try {
+    window.localStorage.setItem(PATIENT_STORAGE_KEY, JSON.stringify(patients));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A patient record as it comes back from storage. */
+export function isPatient(value: unknown): value is Patient {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Partial<Patient>;
+  return (
+    typeof candidate.id === "string" &&
+    typeof candidate.name === "string" &&
+    typeof candidate.reference === "string" &&
+    typeof candidate.dateOfBirth === "string" &&
+    typeof candidate.createdAt === "string"
+  );
+}
+
+/** Build a patient record. The identifier is derived from the name and the moment. */
+export function createPatient(input: {
+  name: string;
+  reference?: string;
+  dateOfBirth?: string;
+  now?: Date;
+}): Patient {
+  const created = input.now ?? new Date();
+  return {
+    id: `${created.getTime().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    name: input.name.trim(),
+    reference: (input.reference ?? "").trim(),
+    dateOfBirth: (input.dateOfBirth ?? "").trim(),
+    createdAt: created.toISOString(),
+  };
+}
+
+/** Add a patient to the list and keep it. Returns the new list, or null when it failed. */
+export function addPatient(
+  patients: Patient[],
+  input: { name: string; reference?: string; dateOfBirth?: string }
+): { patients: Patient[]; patient: Patient } | null {
+  const patient = createPatient(input);
+  const next = [...patients, patient];
+  if (!savePatients(next)) return null;
+  return { patients: next, patient };
+}
+
+/** Change a patient's details. */
+export function updatePatient(
+  patients: Patient[],
+  id: string,
+  changes: { name?: string; reference?: string; dateOfBirth?: string }
+): Patient[] | null {
+  const next = patients.map((patient) =>
+    patient.id === id
+      ? {
+          ...patient,
+          ...(changes.name !== undefined ? { name: changes.name.trim() } : {}),
+          ...(changes.reference !== undefined
+            ? { reference: changes.reference.trim() }
+            : {}),
+          ...(changes.dateOfBirth !== undefined
+            ? { dateOfBirth: changes.dateOfBirth.trim() }
+            : {}),
+        }
+      : patient
+  );
+  if (!savePatients(next)) return null;
+  return next;
+}
+
+/** Remove a patient. The runs filed under them are kept; they simply lose their patient. */
+export function deletePatient(
+  patients: Patient[],
+  id: string
+): Patient[] | null {
+  const next = patients.filter((patient) => patient.id !== id);
+  if (!savePatients(next)) return null;
+  return next;
+}
+
+/** The patient with that identifier, if there is one. */
+export function patientById(
+  patients: Patient[],
+  id: string | null | undefined
+): Patient | null {
+  if (!id) return null;
+  return patients.find((patient) => patient.id === id) ?? null;
+}
+
+/**
+ * The runs of one patient.
+ *
+ * A null patient id means every patient: the runs that could not be filed under anyone, and
+ * the runs from before the patient list existed.
+ */
+export function sessionsForPatient(
+  sessions: ProtocolSession[],
+  patientId: string | null
+): ProtocolSession[] {
+  if (patientId === null) return sessions;
+  return sessions.filter((session) => session.patientId === patientId);
+}
+
+/** The name to show for a patient, with the reference and the date of birth. */
+export function patientLabel(patient: Patient | null): string {
+  if (!patient) return "No patient selected";
+  const details = [patient.reference, patient.dateOfBirth]
+    .filter(Boolean)
+    .join(" · ");
+  return details ? `${patient.name} (${details})` : patient.name;
+}

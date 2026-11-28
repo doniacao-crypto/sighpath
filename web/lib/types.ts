@@ -82,6 +82,8 @@ export interface PursuitMetrics {
 
 /** A finished pursuit run. */
 export interface TestSession {
+  /** The patient this run belongs to, when one is selected. */
+  patientId?: string;
   /** The protocol the run belongs to. */
   protocol: "pursuit";
   id: string;
@@ -105,11 +107,30 @@ export interface TestConfig {
   speed: number;
 }
 
+/**
+ * A patient label kept in this browser.
+ *
+ * The browser version holds no clinical data on any server: the patient list lives in this
+ * browser's storage, on the operator's own machine. Hosted patient data needs the ADR 0005
+ * design first, so nothing here is sent anywhere.
+ */
+export interface Patient {
+  id: string;
+  name: string;
+  /** The clinic's own reference for the patient, if there is one. */
+  reference: string;
+  /** Date of birth, if the operator records it. */
+  dateOfBirth: string;
+  createdAt: string;
+}
+
 /** The protocols the browser version can run. */
 export type ProtocolId = "pursuit" | "saccade" | "fixation" | "validation";
 
 /** A finished saccade run. */
 export interface SaccadeSession {
+  /** The patient this run belongs to, when one is selected. */
+  patientId?: string;
   protocol: "saccade";
   id: string;
   startedAt: string;
@@ -121,6 +142,8 @@ export interface SaccadeSession {
 
 /** A finished fixation stability run. */
 export interface FixationSession {
+  /** The patient this run belongs to, when one is selected. */
+  patientId?: string;
   protocol: "fixation";
   id: string;
   startedAt: string;
@@ -132,6 +155,8 @@ export interface FixationSession {
 
 /** A finished grid validation run. */
 export interface ValidationSession {
+  /** The patient this run belongs to, when one is selected. */
+  patientId?: string;
   protocol: "validation";
   id: string;
   startedAt: string;

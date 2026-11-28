@@ -6,18 +6,29 @@ import { CameraView } from "./CameraView";
 import { CalibrationStage } from "./CalibrationStage";
 import { HistoryPanel } from "./HistoryPanel";
 import { HomeStage, type CameraOption } from "./HomeStage";
+import { PatientPanel } from "./PatientPanel";
 import { ProtocolResults } from "./ProtocolResults";
 import { ProtocolStage } from "./ProtocolStage";
 import { TestStage } from "./TestStage";
 import type { ProtocolSession } from "../lib/types";
 
 import { predictGaze, type GazeModel } from "../lib/features";
+import {
+  addPatient,
+  deletePatient,
+  loadPatients,
+  patientById,
+  patientLabel,
+  sessionsForPatient,
+} from "../lib/patients";
 import { drawLandmarks, type NormalizedLandmark } from "../lib/landmarks";
-import type { EyeSample } from "../lib/types";
+import type { EyeSample, Patient } from "../lib/types";
 import { VisionTracker } from "../lib/vision";
 
 /** Where the finished sessions are kept. Nothing leaves the browser. */
 const SESSION_STORAGE_KEY = "sightpath.sessions";
+/** The patient whose runs the history shows, remembered between visits. */
+const SELECTED_PATIENT_STORAGE_KEY = "sightpath.selectedPatientId";
 /** The camera the operator picked last, so a restart does not lose it. */
 const CAMERA_STORAGE_KEY = "sightpath.cameraId";
 /** How many sessions are kept before the oldest ones are dropped. */
@@ -126,6 +137,11 @@ export function App() {
   const [session, setSession] = useState<ProtocolSession | null>(null);
   const [history, setHistory] = useState<ProtocolSession[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [patientsOpen, setPatientsOpen] = useState(false);
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [selectedPatientId, setSelectedPatientId] = useState<string | null>(
+    null
+  );
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [trackerError, setTrackerError] = useState<string | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
@@ -392,6 +408,16 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const stored = loadPatients();
+    setPatients(stored);
+    // The patient whose runs the history shows is remembered between visits.
+    const selected = window.localStorage.getItem(SELECTED_PATIENT_STORAGE_KEY);
+    if (selected && stored.some((patient) => patient.id === selected)) {
+      setSelectedPatientId(selected);
+    }
+  }, []);
+
+  useEffect(() => {
     try {
       const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
       if (!raw) return;
@@ -411,13 +437,57 @@ export function App() {
 
   const handleSessionComplete = useCallback(
     (completed: ProtocolSession) => {
-      const next = [completed, ...history].slice(0, MAX_STORED_SESSIONS);
+      // The run belongs to the patient who was selected when it was made.
+      const filed =
+        selectedPatientId === null
+          ? completed
+          : { ...completed, patientId: selectedPatientId };
+      const next = [filed, ...history].slice(0, MAX_STORED_SESSIONS);
       setHistory(next);
       persistHistory(next);
-      setSession(completed);
+      setSession(filed);
       setStage("results");
     },
-    [history, persistHistory]
+    [history, persistHistory, selectedPatientId]
+  );
+
+  const handleSelectPatient = useCallback((id: string | null) => {
+    setSelectedPatientId(id);
+    try {
+      if (id === null) {
+        window.localStorage.removeItem(SELECTED_PATIENT_STORAGE_KEY);
+      } else {
+        window.localStorage.setItem(SELECTED_PATIENT_STORAGE_KEY, id);
+      }
+    } catch {
+      setStorageError("This browser refused to remember the selected patient.");
+    }
+  }, []);
+
+  const handleAddPatient = useCallback(
+    (input: { name: string; reference?: string; dateOfBirth?: string }) => {
+      const result = addPatient(patients, input);
+      if (!result) {
+        setStorageError("This browser refused to store the patient list.");
+        return;
+      }
+      setPatients(result.patients);
+      handleSelectPatient(result.patient.id);
+    },
+    [handleSelectPatient, patients]
+  );
+
+  const handleDeletePatient = useCallback(
+    (id: string) => {
+      const next = deletePatient(patients, id);
+      if (!next) {
+        setStorageError("This browser refused to update the patient list.");
+        return;
+      }
+      setPatients(next);
+      if (selectedPatientId === id) handleSelectPatient(null);
+    },
+    [handleSelectPatient, patients, selectedPatientId]
   );
 
   const handleDeleteSession = useCallback(
@@ -432,6 +502,18 @@ export function App() {
   /* Render ---------------------------------------------------------------- */
 
   const cameraStage = stage === "calibration" || stage === "test";
+  // The history shows the runs of the selected patient, or every patient when none is
+  // selected.
+  const visibleHistory = sessionsForPatient(history, selectedPatientId);
+  const selectedPatient = patientById(patients, selectedPatientId);
+  const runCounts = history.reduce<Record<string, number>>(
+    (counts, session) => {
+      if (!session.patientId) return counts;
+      counts[session.patientId] = (counts[session.patientId] ?? 0) + 1;
+      return counts;
+    },
+    {}
+  );
 
   return (
     <div className="sp-app">
@@ -493,6 +575,7 @@ export function App() {
             onDeviceChange={handleDeviceChange}
             onStartCalibration={() => setStage("calibration")}
             onStartTest={() => setStage("test")}
+            onShowPatients={() => setPatientsOpen((open) => !open)}
             onStartProtocol={(protocol) =>
               setStage(
                 protocol === "saccade"
@@ -571,9 +654,23 @@ export function App() {
           />
         )}
 
+        {patientsOpen && (
+          <PatientPanel
+            patients={patients}
+            selectedPatientId={selectedPatientId}
+            runCounts={runCounts}
+            onSelect={handleSelectPatient}
+            onAdd={handleAddPatient}
+            onDelete={handleDeletePatient}
+            onClose={() => setPatientsOpen(false)}
+          />
+        )}
+
         {historyOpen && (
           <HistoryPanel
-            sessions={history}
+            sessions={visibleHistory}
+            patientLabel={patientLabel(selectedPatient)}
+            onShowPatients={() => setPatientsOpen(true)}
             onDelete={handleDeleteSession}
             onClose={() => setHistoryOpen(false)}
           />
@@ -582,8 +679,9 @@ export function App() {
 
       <footer className="sp-footer">
         <p>
-          SightPath keeps every measurement in this browser only. There are no
-          accounts, no patient records and no server-side storage.
+          SightPath keeps every measurement and every patient label in this
+          browser only, on this computer. There are no accounts and no
+          server-side storage.
         </p>
         <p>
           The thresholds shown here are provisional and have not been clinically

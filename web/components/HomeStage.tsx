@@ -14,6 +14,8 @@ export interface HomeStageProps {
   onDeviceChange(deviceId: string): void;
   onStartCalibration(): void;
   onStartTest(): void;
+  /** Open the patient list. */
+  onShowPatients(): void;
   /** The operator wants to run one of the other protocols. */
   onStartProtocol(protocol: "saccade" | "fixation" | "validation"): void;
   onShowHistory(): void;
@@ -26,6 +28,7 @@ export function HomeStage({
   onDeviceChange,
   onStartCalibration,
   onStartTest,
+  onShowPatients,
   onStartProtocol,
   onShowHistory,
 }: HomeStageProps) {
@@ -99,6 +102,9 @@ export function HomeStage({
           title={hasModel ? undefined : "Calibrate before running a test"}
         >
           Run a pursuit test
+        </button>
+        <button type="button" className="sp-button" onClick={onShowPatients}>
+          Patients
         </button>
         <button type="button" className="sp-button" onClick={onShowHistory}>
           View history
