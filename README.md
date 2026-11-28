@@ -127,8 +127,10 @@ pursuit, saccade, fixation stability and the fixed-head grid validation.
 cd web && npm install && npm run dev
 ```
 
-Deploy it with `cd web && vercel --prod --yes` (or point a Vercel project at the `web`
-directory).
+Deploy it with `scripts/deploy_web.ps1` (Windows) or `scripts/deploy_web.sh` (macOS and
+Linux) — the script asks for a Vercel login the first time and then deploys. The plain
+command is `cd web && vercel --prod --yes --name sightpath`. A Vercel project can also be
+pointed at the `web` directory, with **Root Directory = `web`**.
 
 Deploy it to Vercel by pointing the project at the `web` directory. It measures
 the same way as the desktop app; see [`docs/v2-web.md`](./docs/v2-web.md) for its
