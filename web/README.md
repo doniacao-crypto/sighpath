@@ -47,6 +47,10 @@ web/
 └── package.json
 ```
 
+## The deployed site
+
+**https://sightpath.vercel.app** — the production deployment of this directory.
+
 ## Deploying to Vercel
 
 The `web/` directory is the whole application: it has no server-side state, no environment
