@@ -11,29 +11,21 @@ export interface HomeStageProps {
   deviceId: string | null;
   /** True once a calibration has produced a gaze model. */
   hasModel: boolean;
-  /** True when a patient is selected: the history belongs to a patient. */
-  hasPatient: boolean;
   onDeviceChange(deviceId: string): void;
   onStartCalibration(): void;
   onStartTest(): void;
-  /** Open the patient list. */
-  onShowPatients(): void;
   /** The operator wants to run one of the other protocols. */
   onStartProtocol(protocol: "saccade" | "fixation" | "validation"): void;
-  onShowHistory(): void;
 }
 
 export function HomeStage({
   cameras,
   deviceId,
   hasModel,
-  hasPatient,
   onDeviceChange,
   onStartCalibration,
   onStartTest,
-  onShowPatients,
   onStartProtocol,
-  onShowHistory,
 }: HomeStageProps) {
   return (
     <section className="sp-card">
@@ -105,22 +97,6 @@ export function HomeStage({
           title={hasModel ? undefined : "Calibrate before running a test"}
         >
           Run a pursuit test
-        </button>
-        <button type="button" className="sp-button" onClick={onShowPatients}>
-          Patients
-        </button>
-        <button
-          type="button"
-          className="sp-button"
-          onClick={onShowHistory}
-          disabled={!hasPatient}
-          title={
-            hasPatient
-              ? undefined
-              : "Choose a patient first: the history shows one patient's runs"
-          }
-        >
-          View history
         </button>
       </div>
 

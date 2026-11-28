@@ -428,6 +428,41 @@ ul {
   }
 }
 
+/* Tabs -------------------------------------------------------------------- */
+
+.sp-tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+.sp-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  color: var(--sp-text-dim);
+  cursor: pointer;
+  font-size: 0.95rem;
+  font-weight: 600;
+  padding: 0.45rem 0.9rem;
+}
+
+.sp-tab:hover {
+  color: var(--sp-text);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.sp-tab:focus-visible {
+  outline: 2px solid var(--sp-accent);
+  outline-offset: 2px;
+}
+
+.sp-tab--active {
+  color: var(--sp-text);
+  border-bottom-color: var(--sp-accent);
+}
+
 /* Plots ------------------------------------------------------------------- */
 
 .sp-plots {

@@ -7,6 +7,7 @@ import { CalibrationStage } from "./CalibrationStage";
 import { HistoryPanel } from "./HistoryPanel";
 import { HomeStage, type CameraOption } from "./HomeStage";
 import { PatientPanel } from "./PatientPanel";
+import { TabBar } from "./TabBar";
 import { ProtocolResults } from "./ProtocolResults";
 import { ProtocolStage } from "./ProtocolStage";
 import { TestStage } from "./TestStage";
@@ -59,6 +60,9 @@ const VALIDATION_SETTINGS = {
   pointDurationMs: 2000,
   settlingMs: 500,
 };
+
+/** The views the tabs open. */
+type Tab = "home" | "patients" | "history";
 
 type Stage =
   | "home"
@@ -131,13 +135,12 @@ function restoreStoredSession(value: ProtocolSession): ProtocolSession {
 
 export function App() {
   const [stage, setStage] = useState<Stage>("home");
+  const [tab, setTab] = useState<Tab>("home");
   const [cameras, setCameras] = useState<CameraOption[]>([]);
   const [deviceId, setDeviceId] = useState<string | null>(null);
   const [model, setModel] = useState<GazeModel | null>(null);
   const [session, setSession] = useState<ProtocolSession | null>(null);
   const [history, setHistory] = useState<ProtocolSession[]>([]);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [patientsOpen, setPatientsOpen] = useState(false);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(
     null
@@ -501,7 +504,8 @@ export function App() {
 
   /* Render ---------------------------------------------------------------- */
 
-  const cameraStage = stage === "calibration" || stage === "test";
+  const cameraStage =
+    tab === "home" && (stage === "calibration" || stage === "test");
   // The history shows the runs of the selected patient, or every patient when none is
   // selected.
   const visibleHistory = sessionsForPatient(history, selectedPatientId);
@@ -524,6 +528,15 @@ export function App() {
             Research build — not clinically validated
           </span>
         </div>
+        <TabBar
+          tabs={[
+            { id: "home", label: "Home" },
+            { id: "patients", label: "Patients" },
+            { id: "history", label: "History" },
+          ]}
+          active={tab}
+          onSelect={(id) => setTab(id as Tab)}
+        />
       </header>
 
       <main className="sp-main">
@@ -567,16 +580,14 @@ export function App() {
           </div>
         )}
 
-        {stage === "home" && (
+        {tab === "home" && stage === "home" && (
           <HomeStage
             cameras={cameras}
             deviceId={deviceId}
             hasModel={model !== null}
-            hasPatient={selectedPatientId !== null}
             onDeviceChange={handleDeviceChange}
             onStartCalibration={() => setStage("calibration")}
             onStartTest={() => setStage("test")}
-            onShowPatients={() => setPatientsOpen((open) => !open)}
             onStartProtocol={(protocol) =>
               setStage(
                 protocol === "saccade"
@@ -586,11 +597,10 @@ export function App() {
                     : "validation"
               )
             }
-            onShowHistory={() => setHistoryOpen((open) => !open)}
           />
         )}
 
-        {stage === "calibration" && (
+        {tab === "home" && stage === "calibration" && (
           <CalibrationStage
             key={calibrationRun}
             controllerRef={controllerRef}
@@ -601,7 +611,7 @@ export function App() {
           />
         )}
 
-        {stage === "test" && (
+        {tab === "home" && stage === "test" && (
           <TestStage
             controllerRef={controllerRef}
             model={model}
@@ -610,7 +620,7 @@ export function App() {
           />
         )}
 
-        {stage === "saccade" && (
+        {tab === "home" && stage === "saccade" && (
           <ProtocolStage
             protocol="saccade"
             settings={SACADE_SETTINGS}
@@ -622,7 +632,7 @@ export function App() {
           />
         )}
 
-        {stage === "fixation" && (
+        {tab === "home" && stage === "fixation" && (
           <ProtocolStage
             protocol="fixation"
             settings={FIXATION_SETTINGS}
@@ -634,7 +644,7 @@ export function App() {
           />
         )}
 
-        {stage === "validation" && (
+        {tab === "home" && stage === "validation" && (
           <ProtocolStage
             protocol="validation"
             settings={VALIDATION_SETTINGS}
@@ -646,7 +656,7 @@ export function App() {
           />
         )}
 
-        {stage === "results" && session !== null && (
+        {tab === "home" && stage === "results" && session !== null && (
           <ProtocolResults
             protocol={session.protocol}
             session={session}
@@ -655,7 +665,7 @@ export function App() {
           />
         )}
 
-        {patientsOpen && (
+        {tab === "patients" && (
           <PatientPanel
             patients={patients}
             selectedPatientId={selectedPatientId}
@@ -663,17 +673,16 @@ export function App() {
             onSelect={handleSelectPatient}
             onAdd={handleAddPatient}
             onDelete={handleDeletePatient}
-            onClose={() => setPatientsOpen(false)}
           />
         )}
 
-        {historyOpen && (
+        {tab === "history" && (
           <HistoryPanel
             sessions={visibleHistory}
             patientLabel={patientLabel(selectedPatient)}
-            onShowPatients={() => setPatientsOpen(true)}
+            hasPatient={selectedPatient !== null}
+            onShowPatients={() => setTab("patients")}
             onDelete={handleDeleteSession}
-            onClose={() => setHistoryOpen(false)}
           />
         )}
       </main>

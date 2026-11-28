@@ -8,18 +8,19 @@ export interface HistoryPanelProps {
   sessions: ProtocolSession[];
   /** Whose runs are shown; "All patients" when no patient is selected. */
   patientLabel: string;
+  /** False when no patient is selected: the history needs one. */
+  hasPatient: boolean;
   /** Open the patient list, to choose whose runs to show. */
   onShowPatients(): void;
   onDelete(id: string): void;
-  onClose(): void;
 }
 
 export function HistoryPanel({
   sessions,
   patientLabel,
+  hasPatient,
   onShowPatients,
   onDelete,
-  onClose,
 }: HistoryPanelProps) {
   // The two newest runs of the same protocol can be compared, the way the desktop app
   // compares two sessions.
@@ -50,14 +51,19 @@ export function HistoryPanel({
         >
           Choose patient
         </button>
-        <button type="button" className="sp-button" onClick={onClose}>
-          Close
-        </button>
       </div>
 
-      {sessions.length === 0 ? (
+      {!hasPatient ? (
+        <div className="sp-notice sp-notice--info">
+          <span className="sp-notice-title">Choose a patient</span>
+          <p>
+            The history shows one patient's runs. Choose the patient this
+            session belongs to and their runs appear here.
+          </p>
+        </div>
+      ) : sessions.length === 0 ? (
         <p className="sp-empty">
-          No sessions yet. Run a test to create the first one.
+          No sessions yet for this patient. Run a test to create the first one.
         </p>
       ) : (
         <ul>

@@ -18,7 +18,6 @@ export interface PatientPanelProps {
     dateOfBirth?: string;
   }): void;
   onDelete(id: string): void;
-  onClose(): void;
 }
 
 /**
@@ -34,7 +33,6 @@ export function PatientPanel({
   onSelect,
   onAdd,
   onDelete,
-  onClose,
 }: PatientPanelProps) {
   const [name, setName] = useState("");
   const [reference, setReference] = useState("");
@@ -63,9 +61,6 @@ export function PatientPanel({
             anywhere.
           </p>
         </div>
-        <button type="button" className="sp-button" onClick={onClose}>
-          Close
-        </button>
       </div>
 
       <div className="sp-actions" style={{ marginBottom: "1rem" }}>

@@ -55,6 +55,7 @@ class MainWindow(QMainWindow):
     RESULTS_VIEW = 5
     HISTORY_VIEW = 6
     ADMIN_VIEW = 7
+    PATIENTS_VIEW = 8
 
     def __init__(self):
         super().__init__()
@@ -87,7 +88,16 @@ class MainWindow(QMainWindow):
         """Set up the user interface."""
         central = QWidget()
         self.setCentralWidget(central)
-        main_layout = QHBoxLayout(central)
+        outer_layout = QVBoxLayout(central)
+        outer_layout.setContentsMargins(0, 0, 0, 0)
+        outer_layout.setSpacing(0)
+
+        # The tabs sit at the top, next to the title.
+        outer_layout.addWidget(self._create_tab_bar())
+
+        main_layout = QHBoxLayout()
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        outer_layout.addLayout(main_layout)
 
         # Left panel - camera preview and controls
         left_panel = self._create_left_panel()
@@ -124,12 +134,79 @@ class MainWindow(QMainWindow):
 
         # Admin panel view (only visible to admins)
         self.stack.addWidget(self._create_admin_view())
+
+        # Patient list view
+        self.stack.addWidget(self._create_patient_view())
         
         # Initialize last result storage
         self._last_result: Optional[TestResult] = None
         
         main_layout.addWidget(self.stack)
         self._apply_theme()
+
+    def _create_tab_bar(self) -> QWidget:
+        """The tabs at the top of the window, next to the title."""
+        bar = QWidget()
+        layout = QHBoxLayout(bar)
+        layout.setContentsMargins(16, 8, 16, 8)
+        layout.setSpacing(4)
+
+        title = QLabel("SightPath")
+        title.setFont(QFont("Arial", 18, QFont.Weight.Bold))
+        title.setStyleSheet("color: #74b9ff;")
+        layout.addWidget(title)
+        layout.addStretch()
+
+        self.tab_buttons = {}
+        for key, label in (
+            ("home", "Home"),
+            ("patients", "Patients"),
+            ("history", "History"),
+        ):
+            button = QPushButton(label)
+            button.setFlat(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setStyleSheet("""
+                QPushButton {
+                    background: transparent;
+                    border: none;
+                    border-bottom: 2px solid transparent;
+                    color: #a0a8b8;
+                    font-size: 14px;
+                    padding: 6px 12px;
+                }
+                QPushButton:hover { color: #ffffff; }
+                QPushButton:checked {
+                    color: #ffffff;
+                    border-bottom: 2px solid #74b9ff;
+                }
+            """)
+            button.clicked.connect(lambda _checked, target=key: self._show_tab(target))
+            layout.addWidget(button)
+            self.tab_buttons[key] = button
+
+        return bar
+
+    def _show_tab(self, key: str):
+        """Open one of the tabs."""
+        views = {
+            "home": self.HOME_VIEW,
+            "patients": self.PATIENTS_VIEW,
+            "history": self.HISTORY_VIEW,
+        }
+        if key not in views:
+            return
+        if key == "history" and self.current_patient is None:
+            QMessageBox.information(
+                self, "Choose a Patient",
+                "The history shows one patient's runs. Choose a patient first."
+            )
+            key = "patients"
+        for name, button in self.tab_buttons.items():
+            button.setChecked(name == key)
+        self.stack.setCurrentIndex(views[key])
+        if key == "patients":
+            self._refresh_patient_view()
 
     @staticmethod
     def _camera_settings() -> QSettings:
@@ -858,6 +935,78 @@ class MainWindow(QMainWindow):
 
         layout.addLayout(btn_layout)
         return widget
+
+    def _create_patient_view(self) -> QWidget:
+        """The list of patients, ordered by last name."""
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+
+        title = QLabel("👥 Patients")
+        title.setFont(QFont("Arial", 20, QFont.Weight.Bold))
+        title.setStyleSheet("color: #74b9ff;")
+        layout.addWidget(title)
+
+        self.patient_list = QListWidget()
+        self.patient_list.setStyleSheet("""
+            QListWidget {
+                background-color: #2d2d44;
+                color: #dfe6e9;
+                font-size: 13px;
+                border-radius: 5px;
+                padding: 10px;
+            }
+            QListWidget::item {
+                padding: 8px;
+                border-bottom: 1px solid #4a4a6a;
+            }
+            QListWidget::item:selected {
+                background-color: #4a4a6a;
+            }
+        """)
+        self.patient_list.itemDoubleClicked.connect(self._on_patient_picked)
+        layout.addWidget(self.patient_list)
+
+        btn_layout = QHBoxLayout()
+
+        new_btn = QPushButton("➕ New Patient")
+        new_btn.setToolTip("Create new patient profile")
+        new_btn.clicked.connect(self._create_new_patient)
+        btn_layout.addWidget(new_btn)
+
+        edit_btn = QPushButton("✏️ Edit Selected")
+        edit_btn.setToolTip("Edit the selected patient")
+        edit_btn.clicked.connect(self._edit_patient)
+        btn_layout.addWidget(edit_btn)
+
+        btn_layout.addStretch()
+
+        back_btn = QPushButton("Back to Home")
+        back_btn.clicked.connect(lambda: self._show_tab("home"))
+        btn_layout.addWidget(back_btn)
+
+        layout.addLayout(btn_layout)
+        return widget
+
+    def _refresh_patient_view(self):
+        """Fill the patient list, ordered by last name."""
+        self.patient_list.clear()
+        for patient in self.patient_manager.list_all():
+            item = QListWidgetItem(patient.display_name())
+            item.setData(Qt.ItemDataRole.UserRole, patient.id)
+            self.patient_list.addItem(item)
+
+    def _on_patient_picked(self, item):
+        """Choose a patient from the list."""
+        patient_id = item.data(Qt.ItemDataRole.UserRole)
+        if not patient_id:
+            return
+        self.current_patient = self.patient_manager.get(patient_id)
+        # Keep the dropdown in step with the list.
+        for index in range(self.patient_combo.count()):
+            if self.patient_combo.itemData(index) == patient_id:
+                self.patient_combo.setCurrentIndex(index)
+                break
+        self.history_btn.setEnabled(self.current_patient is not None)
 
     def _show_history(self):
         """Show the history view."""
