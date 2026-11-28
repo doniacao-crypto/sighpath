@@ -572,6 +572,7 @@ export function App() {
             cameras={cameras}
             deviceId={deviceId}
             hasModel={model !== null}
+            hasPatient={selectedPatientId !== null}
             onDeviceChange={handleDeviceChange}
             onStartCalibration={() => setStage("calibration")}
             onStartTest={() => setStage("test")}

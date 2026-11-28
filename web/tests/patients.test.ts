@@ -16,6 +16,8 @@ import {
   patientLabel,
   savePatients,
   sessionsForPatient,
+  sortBySurname,
+  surnameFirst,
   updatePatient,
 } from "../lib/patients";
 import type { Patient, ProtocolSession, TestSession } from "../lib/types";
@@ -183,5 +185,40 @@ describe("the runs of a patient", () => {
 
     const forAll = sessionsForPatient(sessions, null);
     expect(forAll).toHaveLength(4);
+  });
+});
+
+describe("the order of the patient list", () => {
+  it("puts the last name first", () => {
+    expect(surnameFirst("Ada Lovelace")).toBe("Lovelace, Ada");
+    expect(surnameFirst("  ada   byron  lovelace ")).toBe(
+      "lovelace, ada byron"
+    );
+  });
+
+  it("leaves a single name alone", () => {
+    expect(surnameFirst("Prince")).toBe("Prince");
+    expect(surnameFirst("  ")).toBe("");
+  });
+
+  it("orders the list by last name", () => {
+    const patients = [
+      createPatient({ name: "Ada Lovelace" }),
+      createPatient({ name: "Grace Hopper" }),
+      createPatient({ name: "Alan Turing" }),
+    ];
+
+    // Ordered by surname: Hopper, Lovelace, Turing.
+    expect(sortBySurname(patients).map((patient) => patient.name)).toEqual([
+      "Grace Hopper",
+      "Ada Lovelace",
+      "Alan Turing",
+    ]);
+  });
+
+  it("shows the name the way the list does", () => {
+    const patient = createPatient({ name: "Ada Lovelace", reference: "R-17" });
+
+    expect(patientLabel(patient)).toBe("Lovelace, Ada (R-17)");
   });
 });

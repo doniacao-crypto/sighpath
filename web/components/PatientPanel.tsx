@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { patientLabel } from "../lib/patients";
+import { sortBySurname, surnameFirst } from "../lib/patients";
 import type { Patient } from "../lib/types";
 
 export interface PatientPanelProps {
@@ -83,7 +83,7 @@ export function PatientPanel({
         <p className="sp-empty">No patients yet.</p>
       ) : (
         <ul>
-          {patients.map((patient) => {
+          {sortBySurname(patients).map((patient) => {
             const selected = patient.id === selectedPatientId;
             return (
               <li className="sp-history-item" key={patient.id}>
@@ -100,12 +100,19 @@ export function PatientPanel({
                   {selected ? "● Selected" : "Select"}
                 </button>
                 <div>
-                  <div className="sp-history-pattern">{patient.name}</div>
+                  <div className="sp-history-pattern">
+                    {surnameFirst(patient.name)}
+                  </div>
                   <div className="sp-history-meta">
-                    {patientLabel(patient).replace(`${patient.name} `, "") ||
-                      "—"}{" "}
-                    · {runCounts[patient.id] ?? 0} run
-                    {(runCounts[patient.id] ?? 0) === 1 ? "" : "s"}
+                    {[
+                      patient.reference,
+                      patient.dateOfBirth,
+                      `${runCounts[patient.id] ?? 0} run${
+                        (runCounts[patient.id] ?? 0) === 1 ? "" : "s"
+                      }`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </div>
                 </div>
                 <button

@@ -137,11 +137,38 @@ export function sessionsForPatient(
   return sessions.filter((session) => session.patientId === patientId);
 }
 
+/**
+ * The name the way a patient list is written: the last name first.
+ *
+ * "Ada Lovelace" becomes "Lovelace, Ada", and a single name is left alone. The list is
+ * sorted by the same name, so the order matches what is read.
+ */
+export function surnameFirst(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return name.trim();
+  const last = parts[parts.length - 1];
+  const first = parts.slice(0, -1).join(" ");
+  return `${last}, ${first}`;
+}
+
+/** The key the patient list is ordered by: the last name, then the first name. */
+export function surnameSortKey(patient: Patient): string {
+  return surnameFirst(patient.name).toLocaleLowerCase();
+}
+
+/** The patients, ordered by last name. */
+export function sortBySurname(patients: Patient[]): Patient[] {
+  return [...patients].sort((left, right) =>
+    surnameSortKey(left).localeCompare(surnameSortKey(right))
+  );
+}
+
 /** The name to show for a patient, with the reference and the date of birth. */
 export function patientLabel(patient: Patient | null): string {
   if (!patient) return "No patient selected";
+  const name = surnameFirst(patient.name);
   const details = [patient.reference, patient.dateOfBirth]
     .filter(Boolean)
     .join(" · ");
-  return details ? `${patient.name} (${details})` : patient.name;
+  return details ? `${name} (${details})` : name;
 }

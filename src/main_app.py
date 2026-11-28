@@ -355,6 +355,8 @@ class MainWindow(QMainWindow):
         """)
         self.history_btn.setToolTip("View and manage past test sessions")
         self.history_btn.clicked.connect(self._show_history)
+        # The history shows one patient's runs, so it opens only once a patient is chosen.
+        self.history_btn.setEnabled(self.current_patient is not None)
         scroll_layout.addWidget(self.history_btn)
 
         # Admin button (only visible to admins)
@@ -417,7 +419,7 @@ class MainWindow(QMainWindow):
 
     def _create_patient_group(self) -> QGroupBox:
         """Create patient selection group."""
-        group = QGroupBox("Patient")
+        group = QGroupBox("Patients")
         layout = QVBoxLayout(group)
         
         # Patient selector dropdown
@@ -472,6 +474,13 @@ class MainWindow(QMainWindow):
             self.current_patient = self.patient_manager.get(patient_id)
         else:
             self.current_patient = None
+
+        # The history shows one patient's runs: it opens only when a patient is selected.
+        self.history_btn.setEnabled(self.current_patient is not None)
+        if self.current_patient is not None and hasattr(self, "history_title"):
+            self.history_title.setText(
+                f"📋 {self.current_patient.display_name()} — Test History"
+            )
 
     def _create_new_patient(self):
         """Show dialog to create new patient."""
@@ -792,10 +801,10 @@ class MainWindow(QMainWindow):
         widget = QWidget()
         layout = QVBoxLayout(widget)
         
-        title = QLabel("📋 Test History")
-        title.setFont(QFont("Arial", 20, QFont.Weight.Bold))
-        title.setStyleSheet("color: #74b9ff;")
-        layout.addWidget(title)
+        self.history_title = QLabel("📋 Test History")
+        self.history_title.setFont(QFont("Arial", 20, QFont.Weight.Bold))
+        self.history_title.setStyleSheet("color: #74b9ff;")
+        layout.addWidget(self.history_title)
 
         # Session list
         self.history_list = QListWidget()
@@ -852,6 +861,12 @@ class MainWindow(QMainWindow):
 
     def _show_history(self):
         """Show the history view."""
+        if self.current_patient is None:
+            QMessageBox.information(
+                self, "Choose a Patient",
+                "The history shows one patient's runs. Choose a patient first."
+            )
+            return
         self._refresh_history()
         self.stack.setCurrentIndex(self.HISTORY_VIEW)
 
@@ -921,9 +936,15 @@ class MainWindow(QMainWindow):
         """Refresh the history list."""
         self.history_list.clear()
 
+        # The history shows the runs of the selected patient.
+        patient = self.current_patient
+        filed = set(patient.test_sessions) if patient else set()
+
         # Test sessions with scores
         sessions = self.session_history.list_sessions()
         for session in sessions:
+            if patient is not None and session.filename not in filed:
+                continue
             # Load full data to get scores
             data = self.session_history.load_session(session.filename)
             if data:
@@ -1484,6 +1505,11 @@ class MainWindow(QMainWindow):
         try:
             summary_path = result.save_summary()
             save_message = f"\n[Results auto-saved to: {summary_path}]"
+            # The run belongs to the patient who was selected when it was made.
+            if self.current_patient is not None:
+                self.patient_manager.add_session(
+                    self.current_patient.id, Path(summary_path).name
+                )
         except Exception as e:
             save_message = f"\n[Warning: Failed to auto-save results: {e}]"
 

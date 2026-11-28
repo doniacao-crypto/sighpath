@@ -64,13 +64,29 @@ class Patient:
         except ValueError:
             return None
     
+    def surname_first(self) -> str:
+        """The name with the last name in front: "Lovelace, Ada".
+
+        A patient list is read by surname, so the list, the dropdown and the history all
+        write the name the same way. A single name is left alone.
+        """
+        parts = self.name.strip().split()
+        if len(parts) < 2:
+            return self.name.strip()
+        return f"{parts[-1]}, {' '.join(parts[:-1])}"
+
+    def sort_key(self) -> str:
+        """The key a patient list is ordered by: the last name, then the first name."""
+        return self.surname_first().lower()
+
     def display_name(self) -> str:
         """Format name for display."""
+        name = self.surname_first()
         if self.date_of_birth:
             age = self.age
             if age is not None:
-                return f"{self.name} ({age}y)"
-        return self.name
+                return f"{name} ({age}y)"
+        return name
 
 
 _VALID_GENDERS = {"male", "female", "other", "prefer_not_to_say", ""}
@@ -214,6 +230,20 @@ class PatientManager:
         self._save_patient(patient)
         return patient
     
+    def add_session(self, patient_id: str, session_id: str) -> Optional[Patient]:
+        """File a test session under a patient.
+
+        The session id is the name of the saved result file. It is kept on the patient so the
+        history can show one patient's runs.
+        """
+        patient = self._patients.get(patient_id)
+        if not patient:
+            return None
+        patient.add_session(session_id)
+        patient.updated_at = datetime.now().isoformat()
+        self._save_patient(patient)
+        return patient
+
     def delete(self, patient_id: str) -> bool:
         """
         Delete a patient profile.
@@ -235,8 +265,8 @@ class PatientManager:
         return True
     
     def list_all(self) -> List[Patient]:
-        """Get all patients sorted by name."""
-        return sorted(self._patients.values(), key=lambda p: p.name.lower())
+        """Get all patients, ordered by last name."""
+        return sorted(self._patients.values(), key=lambda p: p.sort_key())
     
     def search(self, query: str) -> List[Patient]:
         """
