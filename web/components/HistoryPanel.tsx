@@ -1,6 +1,12 @@
 "use client";
 
-import { sessionSummary } from "../lib/sessions";
+import { useState } from "react";
+
+import {
+  matchesDateSearch,
+  sessionSummary,
+  sortNewestFirst,
+} from "../lib/sessions";
 import { SessionComparison } from "./SessionComparison";
 import type { ProtocolSession } from "../lib/types";
 
@@ -22,14 +28,20 @@ export function HistoryPanel({
   onShowPatients,
   onDelete,
 }: HistoryPanelProps) {
+  const [dateQuery, setDateQuery] = useState("");
+
+  const newestFirst = sortNewestFirst(sessions);
   // The two newest runs of the same protocol can be compared, the way the desktop app
   // compares two sessions.
   const comparable = (() => {
-    if (sessions.length < 2) return null;
-    const [current, baseline] = sessions;
+    if (newestFirst.length < 2) return null;
+    const [current, baseline] = newestFirst;
     if (current.protocol !== baseline.protocol) return null;
     return { baseline, current };
   })();
+  const shownSessions = newestFirst.filter((session) =>
+    matchesDateSearch(session, dateQuery)
+  );
 
   return (
     <section className="sp-card">
@@ -66,30 +78,50 @@ export function HistoryPanel({
           No sessions yet for this patient. Run a test to create the first one.
         </p>
       ) : (
-        <ul>
-          {sessions.map((session) => {
-            const summary = sessionSummary(session);
-            return (
-              <li className="sp-history-item" key={session.id}>
-                <div>
-                  <div className="sp-history-pattern">{summary.title}</div>
-                  <div className="sp-history-meta">
-                    {new Date(summary.startedAt).toLocaleString()} ·{" "}
-                    {session.durationSeconds} s
-                  </div>
-                </div>
-                <div className="sp-history-metrics">{summary.headline}</div>
-                <button
-                  type="button"
-                  className="sp-button sp-button--danger"
-                  onClick={() => onDelete(session.id)}
-                >
-                  Delete
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <div className="sp-field" style={{ marginBottom: "0.75rem" }}>
+            <label className="sp-label" htmlFor="history-date-search">
+              Search by date
+            </label>
+            <input
+              id="history-date-search"
+              className="sp-select"
+              value={dateQuery}
+              onChange={(event) => setDateQuery(event.target.value)}
+              placeholder="YYYY-MM-DD, or part of it"
+            />
+          </div>
+          {shownSessions.length === 0 ? (
+            <p className="sp-empty">
+              No runs on a date matching &quot;{dateQuery.trim()}&quot;.
+            </p>
+          ) : (
+            <ul>
+              {shownSessions.map((session) => {
+                const summary = sessionSummary(session);
+                return (
+                  <li className="sp-history-item" key={session.id}>
+                    <div>
+                      <div className="sp-history-pattern">{summary.title}</div>
+                      <div className="sp-history-meta">
+                        {new Date(summary.startedAt).toLocaleString()} ·{" "}
+                        {session.durationSeconds} s
+                      </div>
+                    </div>
+                    <div className="sp-history-metrics">{summary.headline}</div>
+                    <button
+                      type="button"
+                      className="sp-button sp-button--danger"
+                      onClick={() => onDelete(session.id)}
+                    >
+                      Delete
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
       )}
 
       {comparable && (

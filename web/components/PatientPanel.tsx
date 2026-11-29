@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 
-import { sortBySurname, surnameFirst } from "../lib/patients";
+import {
+  matchesPatientSearch,
+  sortBySurname,
+  surnameFirst,
+} from "../lib/patients";
 import type { Patient } from "../lib/types";
 
 export interface PatientPanelProps {
@@ -12,11 +16,7 @@ export interface PatientPanelProps {
   /** How many runs each patient has. */
   runCounts: Record<string, number>;
   onSelect(id: string | null): void;
-  onAdd(input: {
-    name: string;
-    reference?: string;
-    dateOfBirth?: string;
-  }): void;
+  onAdd(input: { name: string }): void;
   onDelete(id: string): void;
 }
 
@@ -34,18 +34,21 @@ export function PatientPanel({
   onAdd,
   onDelete,
 }: PatientPanelProps) {
-  const [name, setName] = useState("");
-  const [reference, setReference] = useState("");
-  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [query, setQuery] = useState("");
 
-  const canAdd = name.trim().length > 0;
+  const canAdd = firstName.trim().length > 0 && lastName.trim().length > 0;
+
+  const shownPatients = sortBySurname(patients).filter((patient) =>
+    matchesPatientSearch(patient, query)
+  );
 
   const add = () => {
     if (!canAdd) return;
-    onAdd({ name, reference, dateOfBirth });
-    setName("");
-    setReference("");
-    setDateOfBirth("");
+    onAdd({ name: `${firstName.trim()} ${lastName.trim()}` });
+    setFirstName("");
+    setLastName("");
   };
 
   return (
@@ -74,11 +77,28 @@ export function PatientPanel({
         </button>
       </div>
 
+      <div className="sp-field" style={{ marginBottom: "0.75rem" }}>
+        <label className="sp-label" htmlFor="patient-search">
+          Search patients
+        </label>
+        <input
+          id="patient-search"
+          className="sp-select"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Last name or first name"
+        />
+      </div>
+
       {patients.length === 0 ? (
         <p className="sp-empty">No patients yet.</p>
+      ) : shownPatients.length === 0 ? (
+        <p className="sp-empty">
+          No patient matches &quot;{query.trim()}&quot;.
+        </p>
       ) : (
         <ul>
-          {sortBySurname(patients).map((patient) => {
+          {shownPatients.map((patient) => {
             const selected = patient.id === selectedPatientId;
             return (
               <li className="sp-history-item" key={patient.id}>
@@ -99,15 +119,9 @@ export function PatientPanel({
                     {surnameFirst(patient.name)}
                   </div>
                   <div className="sp-history-meta">
-                    {[
-                      patient.reference,
-                      patient.dateOfBirth,
-                      `${runCounts[patient.id] ?? 0} run${
-                        (runCounts[patient.id] ?? 0) === 1 ? "" : "s"
-                      }`,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
+                    {`${runCounts[patient.id] ?? 0} run${
+                      (runCounts[patient.id] ?? 0) === 1 ? "" : "s"
+                    }`}
                   </div>
                 </div>
                 <button
@@ -129,39 +143,27 @@ export function PatientPanel({
       </h3>
       <div className="sp-field-row">
         <div className="sp-field">
-          <label className="sp-label" htmlFor="patient-name">
-            Name
+          <label className="sp-label" htmlFor="patient-first-name">
+            First name
           </label>
           <input
-            id="patient-name"
+            id="patient-first-name"
             className="sp-select"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="The patient this run belongs to"
+            value={firstName}
+            onChange={(event) => setFirstName(event.target.value)}
+            placeholder="Given name"
           />
         </div>
         <div className="sp-field">
-          <label className="sp-label" htmlFor="patient-reference">
-            Reference
+          <label className="sp-label" htmlFor="patient-last-name">
+            Last name
           </label>
           <input
-            id="patient-reference"
+            id="patient-last-name"
             className="sp-select"
-            value={reference}
-            onChange={(event) => setReference(event.target.value)}
-            placeholder="Clinic record number, if there is one"
-          />
-        </div>
-        <div className="sp-field">
-          <label className="sp-label" htmlFor="patient-dob">
-            Date of birth
-          </label>
-          <input
-            id="patient-dob"
-            className="sp-select"
-            value={dateOfBirth}
-            onChange={(event) => setDateOfBirth(event.target.value)}
-            placeholder="YYYY-MM-DD, if recorded"
+            value={lastName}
+            onChange={(event) => setLastName(event.target.value)}
+            placeholder="Family name"
           />
         </div>
       </div>
@@ -171,7 +173,7 @@ export function PatientPanel({
           className="sp-button sp-button--primary"
           onClick={add}
           disabled={!canAdd}
-          title={canAdd ? undefined : "A patient needs a name"}
+          title={canAdd ? undefined : "A patient needs a first and last name"}
         >
           Add patient
         </button>

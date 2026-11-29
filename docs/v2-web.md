@@ -83,13 +83,13 @@ against the Python behaviour.
 
 ## What deliberately stays in v1
 
-| Stays in the desktop app (v1) | Why it does not move yet                                     |
-| ----------------------------- | ------------------------------------------------------------ |
-| Patient records               | Hosted PHI needs the ADR 0005 design first (A-17)            |
-| The PHI encryption key        | It stays in the OS keychain on the clinic machine            |
-| Accounts and admin roles      | Access control and audit come with the hosted design         |
-| The PDF report                | A report is part of the clinical record, not the measurement |
-| The validation test           | It is the ground-truth harness (A-4b, A-5)                   |
+| Stays in the desktop app (v1)   | Why it does not move yet                                                                 |
+| ------------------------------- | ---------------------------------------------------------------------------------------- |
+| Patient records                 | Hosted PHI needs the ADR 0005 design first (A-17)                                        |
+| The PHI encryption key          | It stays in the OS keychain on the clinic machine                                        |
+| Hosted accounts and admin roles | Local browser accounts only; hosted access control and audit come with the hosted design |
+| The PDF report                  | A report is part of the clinical record, not the measurement                             |
+| The validation test             | It is the ground-truth harness (A-4b, A-5)                                               |
 
 The reason is ADR 0005's hard gate: **no real patient data touches a server
 until the target regime's non-negotiables are designed in.** Hosted PHI needs

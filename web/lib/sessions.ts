@@ -89,3 +89,39 @@ export function sessionSummary(session: ProtocolSession): SessionSummary {
     }
   }
 }
+
+/** The runs, newest first. */
+export function sortNewestFirst(
+  sessions: ProtocolSession[]
+): ProtocolSession[] {
+  return [...sessions].sort(
+    (left, right) => Date.parse(right.startedAt) - Date.parse(left.startedAt)
+  );
+}
+
+/** The date of a run in the operator's own timezone, as YYYY-MM-DD. */
+function localIsoDate(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+/**
+ * Whether a run's date matches a search typed in the history.
+ *
+ * The search matches the date as YYYY-MM-DD or as the date the operator sees on screen, so
+ * "2026-11", "11/28" or "2026" all work. An empty search matches every run.
+ */
+export function matchesDateSearch(
+  session: ProtocolSession,
+  query: string
+): boolean {
+  const needle = query.trim().toLocaleLowerCase();
+  if (!needle) return true;
+  const started = new Date(session.startedAt);
+  if (Number.isNaN(started.getTime())) return false;
+  return (
+    localIsoDate(started).includes(needle) ||
+    started.toLocaleDateString().toLocaleLowerCase().includes(needle)
+  );
+}

@@ -11,6 +11,8 @@ export interface HomeStageProps {
   deviceId: string | null;
   /** True once a calibration has produced a gaze model. */
   hasModel: boolean;
+  /** True once a patient is selected; calibration is filed under that patient. */
+  hasPatient: boolean;
   onDeviceChange(deviceId: string): void;
   onStartCalibration(): void;
   onStartTest(): void;
@@ -22,6 +24,7 @@ export function HomeStage({
   cameras,
   deviceId,
   hasModel,
+  hasPatient,
   onDeviceChange,
   onStartCalibration,
   onStartTest,
@@ -44,7 +47,24 @@ export function HomeStage({
           decisions.
         </p>
       </div>
-
+      {!hasPatient && (
+        <div
+          className="sp-notice sp-notice--warn"
+          style={{ marginTop: "1rem" }}
+        >
+          <span className="sp-notice-title">
+            Choose or create a patient first
+          </span>
+          <p>
+            Calibration is saved under a patient, so you need one before you
+            start. To make one: click <strong>Patients</strong> at the top, type
+            the first name and last name in <strong>Add a patient</strong>, then
+            click <strong>Add patient</strong>. Then click{" "}
+            <strong>Select</strong> next to their name. Come back to{" "}
+            <strong>Home</strong> and the calibration button will turn on.
+          </p>
+        </div>
+      )}
       {!hasModel && (
         <div
           className="sp-notice sp-notice--info"
@@ -86,6 +106,8 @@ export function HomeStage({
           type="button"
           className="sp-button sp-button--primary"
           onClick={onStartCalibration}
+          disabled={!hasPatient}
+          title={hasPatient ? undefined : "Choose a patient before calibrating"}
         >
           Start calibration
         </button>

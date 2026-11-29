@@ -20,8 +20,16 @@ import {
   loadPatients,
   patientById,
   patientLabel,
+  patientsOwnedBy,
   sessionsForPatient,
 } from "../lib/patients";
+import { AdminPanel } from "./AdminPanel";
+import { Notifications } from "./Notifications";
+import { ReportPanel } from "./ReportPanel";
+import { canModerate } from "../lib/accountRules";
+import { AuthPanel } from "./AuthPanel";
+import { currentUser, logout } from "../lib/client/api";
+import type { AuthUser } from "../lib/accountRules";
 import { drawLandmarks, type NormalizedLandmark } from "../lib/landmarks";
 import type { EyeSample, Patient } from "../lib/types";
 import { VisionTracker } from "../lib/vision";
@@ -62,7 +70,7 @@ const VALIDATION_SETTINGS = {
 };
 
 /** The views the tabs open. */
-type Tab = "home" | "patients" | "history";
+type Tab = "home" | "patients" | "history" | "report" | "admin";
 
 type Stage =
   | "home"
@@ -141,6 +149,8 @@ export function App() {
   const [model, setModel] = useState<GazeModel | null>(null);
   const [session, setSession] = useState<ProtocolSession | null>(null);
   const [history, setHistory] = useState<ProtocolSession[]>([]);
+  const [signedInUser, setSignedInUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(
     null
@@ -410,15 +420,34 @@ export function App() {
     }
   }, []);
 
+  // The signed-in account comes from the server. Patients are still stored in this browser,
+  // filed under the account's id, so an account sees only the patients it added.
   useEffect(() => {
-    const stored = loadPatients();
-    setPatients(stored);
-    // The patient whose runs the history shows is remembered between visits.
+    let cancelled = false;
+    void currentUser().then((result) => {
+      if (cancelled) return;
+      setSignedInUser(result.ok ? result.user : null);
+      setAuthChecked(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const signedInId = signedInUser?.id ?? null;
+
+  useEffect(() => {
+    if (signedInId === null) {
+      setPatients([]);
+      return;
+    }
+    const owned = patientsOwnedBy(loadPatients(), signedInId);
+    setPatients(owned);
     const selected = window.localStorage.getItem(SELECTED_PATIENT_STORAGE_KEY);
-    if (selected && stored.some((patient) => patient.id === selected)) {
+    if (selected && owned.some((patient) => patient.id === selected)) {
       setSelectedPatientId(selected);
     }
-  }, []);
+  }, [signedInId]);
 
   useEffect(() => {
     try {
@@ -467,31 +496,50 @@ export function App() {
     }
   }, []);
 
+  // The handlers work on the full stored list, so one account never overwrites another's
+  // patients; the panel only ever shows the signed-in account's slice of it.
   const handleAddPatient = useCallback(
-    (input: { name: string; reference?: string; dateOfBirth?: string }) => {
-      const result = addPatient(patients, input);
+    (input: { name: string }) => {
+      if (signedInId === null) return;
+      const result = addPatient(loadPatients(), {
+        ...input,
+        ownerId: signedInId,
+      });
       if (!result) {
         setStorageError("This browser refused to store the patient list.");
         return;
       }
-      setPatients(result.patients);
+      setPatients(patientsOwnedBy(result.patients, signedInId));
       handleSelectPatient(result.patient.id);
     },
-    [handleSelectPatient, patients]
+    [handleSelectPatient, signedInId]
   );
 
   const handleDeletePatient = useCallback(
     (id: string) => {
-      const next = deletePatient(patients, id);
+      if (signedInId === null) return;
+      const next = deletePatient(loadPatients(), id);
       if (!next) {
         setStorageError("This browser refused to update the patient list.");
         return;
       }
-      setPatients(next);
+      setPatients(patientsOwnedBy(next, signedInId));
       if (selectedPatientId === id) handleSelectPatient(null);
     },
-    [handleSelectPatient, patients, selectedPatientId]
+    [handleSelectPatient, selectedPatientId, signedInId]
   );
+
+  const handleSignedIn = useCallback((user: AuthUser) => {
+    setSignedInUser(user);
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    await logout();
+    setSignedInUser(null);
+    setSelectedPatientId(null);
+    setTab("home");
+    setStage("home");
+  }, []);
 
   const handleDeleteSession = useCallback(
     (id: string) => {
@@ -506,11 +554,16 @@ export function App() {
 
   const cameraStage =
     tab === "home" && (stage === "calibration" || stage === "test");
-  // The history shows the runs of the selected patient, or every patient when none is
-  // selected.
-  const visibleHistory = sessionsForPatient(history, selectedPatientId);
+  // Only the runs filed under this account's patients are shown or counted. Runs with no
+  // patient belong to no account and are not shown.
+  const ownedIds = new Set(patients.map((patient) => patient.id));
+  const accountHistory = history.filter(
+    (session) =>
+      session.patientId !== undefined && ownedIds.has(session.patientId)
+  );
+  const visibleHistory = sessionsForPatient(accountHistory, selectedPatientId);
   const selectedPatient = patientById(patients, selectedPatientId);
-  const runCounts = history.reduce<Record<string, number>>(
+  const runCounts = accountHistory.reduce<Record<string, number>>(
     (counts, session) => {
       if (!session.patientId) return counts;
       counts[session.patientId] = (counts[session.patientId] ?? 0) + 1;
@@ -518,6 +571,34 @@ export function App() {
     },
     {}
   );
+
+  if (!authChecked) {
+    return (
+      <div className="sp-app">
+        <main className="sp-main">
+          <p className="sp-text-dim">Checking your sign-in…</p>
+        </main>
+      </div>
+    );
+  }
+
+  if (signedInUser === null) {
+    return (
+      <div className="sp-app">
+        <header className="sp-header">
+          <div className="sp-brand">
+            <span className="sp-brand-mark">SightPath</span>
+            <span className="sp-brand-tag">
+              Research build — not clinically validated
+            </span>
+          </div>
+        </header>
+        <main className="sp-main">
+          <AuthPanel onSignedIn={handleSignedIn} />
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="sp-app">
@@ -528,15 +609,38 @@ export function App() {
             Research build — not clinically validated
           </span>
         </div>
-        <TabBar
-          tabs={[
-            { id: "home", label: "Home" },
-            { id: "patients", label: "Patients" },
-            { id: "history", label: "History" },
-          ]}
-          active={tab}
-          onSelect={(id) => setTab(id as Tab)}
-        />
+        <div className="sp-header-patient">
+          <span className="sp-header-patient-label">Patient</span>
+          <span className="sp-header-patient-name">
+            {patientLabel(selectedPatient)}
+          </span>
+        </div>
+        <div className="sp-tabs-row">
+          <Notifications />
+          <TabBar
+            tabs={[
+              { id: "home", label: "Home" },
+              { id: "patients", label: "Patients" },
+              { id: "history", label: "History" },
+              { id: "report", label: "Report" },
+              ...(canModerate(signedInUser.role)
+                ? [{ id: "admin", label: "Admin" }]
+                : []),
+            ]}
+            active={tab}
+            onSelect={(id) => setTab(id as Tab)}
+          />
+        </div>
+        <div className="sp-account">
+          <span className="sp-account-name">{signedInUser.username}</span>
+          <button
+            type="button"
+            className="sp-button"
+            onClick={() => void handleSignOut()}
+          >
+            Sign out
+          </button>
+        </div>
       </header>
 
       <main className="sp-main">
@@ -585,8 +689,11 @@ export function App() {
             cameras={cameras}
             deviceId={deviceId}
             hasModel={model !== null}
+            hasPatient={selectedPatient !== null}
             onDeviceChange={handleDeviceChange}
-            onStartCalibration={() => setStage("calibration")}
+            onStartCalibration={() => {
+              if (selectedPatient !== null) setStage("calibration");
+            }}
             onStartTest={() => setStage("test")}
             onStartProtocol={(protocol) =>
               setStage(
@@ -685,12 +792,19 @@ export function App() {
             onDelete={handleDeleteSession}
           />
         )}
+
+        {tab === "report" && <ReportPanel role={signedInUser.role} />}
+
+        {tab === "admin" && canModerate(signedInUser.role) && (
+          <AdminPanel role={signedInUser.role} selfId={signedInUser.id} />
+        )}
       </main>
 
       <footer className="sp-footer">
         <p>
           SightPath keeps every measurement and every patient label in this
-          browser only, on this computer. There are no accounts and no
+          browser only, on this computer. Accounts are local to this browser and
+          do not protect against anyone who can use this computer; there is no
           server-side storage.
         </p>
         <p>

@@ -12,6 +12,7 @@ import {
   createPatient,
   deletePatient,
   loadPatients,
+  matchesPatientSearch,
   patientById,
   patientLabel,
   savePatients,
@@ -21,6 +22,8 @@ import {
   updatePatient,
 } from "../lib/patients";
 import type { Patient, ProtocolSession, TestSession } from "../lib/types";
+
+const OWNER = "account-1";
 
 class MemoryStorage {
   private readonly values = new Map<string, string>();
@@ -82,40 +85,34 @@ beforeEach(() => {
 
 describe("the patient list", () => {
   it("stores a patient and reads it back", () => {
-    const result = addPatient([], {
-      name: "  Ada Lovelace ",
-      reference: " R-17 ",
-    });
+    const result = addPatient([], { name: "  Ada Lovelace ", ownerId: OWNER });
 
     expect(result).not.toBeNull();
     const patient = result!.patient;
     expect(patient.name).toBe("Ada Lovelace");
-    expect(patient.reference).toBe("R-17");
+    expect(patient.ownerId).toBe(OWNER);
 
     const stored = loadPatients();
     expect(stored).toHaveLength(1);
     expect(stored[0].id).toBe(patient.id);
   });
 
-  it("changes a patient's details", () => {
-    const patient = createPatient({ name: "Grace Hopper", reference: "R-2" });
+  it("changes a patient's name", () => {
+    const patient = createPatient({ name: "Grace Hopper", ownerId: OWNER });
     savePatients([patient]);
 
     const updated = updatePatient([patient], patient.id, {
       name: "Grace B. Hopper",
-      dateOfBirth: "1906-12-09",
     });
 
     expect(updated).not.toBeNull();
     expect(updated![0].name).toBe("Grace B. Hopper");
-    expect(updated![0].reference).toBe("R-2");
-    expect(updated![0].dateOfBirth).toBe("1906-12-09");
-    expect(loadPatients()[0].dateOfBirth).toBe("1906-12-09");
+    expect(loadPatients()[0].name).toBe("Grace B. Hopper");
   });
 
   it("removes a patient and leaves the others", () => {
-    const first = createPatient({ name: "One" });
-    const second = createPatient({ name: "Two" });
+    const first = createPatient({ name: "One", ownerId: OWNER });
+    const second = createPatient({ name: "Two", ownerId: OWNER });
     savePatients([first, second]);
 
     const remaining = deletePatient([first, second], first.id);
@@ -130,16 +127,7 @@ describe("the patient list", () => {
       globalThis as unknown as { window: { localStorage: MemoryStorage } }
     ).window.localStorage.setItem(
       "sightpath.patients",
-      JSON.stringify([
-        { id: 1 },
-        {
-          id: "x",
-          name: "Ok",
-          reference: "",
-          dateOfBirth: "",
-          createdAt: "now",
-        },
-      ])
+      JSON.stringify([{ id: 1 }, { id: "x", name: "Ok", createdAt: "now" }])
     );
 
     const stored = loadPatients();
@@ -148,7 +136,7 @@ describe("the patient list", () => {
   });
 
   it("finds a patient by their identifier", () => {
-    const patient = createPatient({ name: "Katherine" });
+    const patient = createPatient({ name: "Katherine", ownerId: OWNER });
     const patients: Patient[] = [patient];
 
     expect(patientById(patients, patient.id)?.name).toBe("Katherine");
@@ -156,15 +144,20 @@ describe("the patient list", () => {
     expect(patientById(patients, "missing")).toBeNull();
   });
 
-  it("shows the name with the reference and the date of birth", () => {
-    const patient = createPatient({
-      name: "Katherine",
-      reference: "R-9",
-      dateOfBirth: "1918-08-26",
-    });
+  it("shows the name last name first, and no name when none is selected", () => {
+    const patient = createPatient({ name: "Ada Lovelace", ownerId: OWNER });
 
-    expect(patientLabel(patient)).toBe("Katherine (R-9 · 1918-08-26)");
+    expect(patientLabel(patient)).toBe("Lovelace, Ada");
     expect(patientLabel(null)).toBe("No patient selected");
+  });
+
+  it("matches a search on either part of the name", () => {
+    const patient = createPatient({ name: "Ada Lovelace", ownerId: OWNER });
+
+    expect(matchesPatientSearch(patient, "ada")).toBe(true);
+    expect(matchesPatientSearch(patient, "LOVE")).toBe(true);
+    expect(matchesPatientSearch(patient, "turing")).toBe(false);
+    expect(matchesPatientSearch(patient, "   ")).toBe(true);
   });
 });
 
@@ -203,9 +196,9 @@ describe("the order of the patient list", () => {
 
   it("orders the list by last name", () => {
     const patients = [
-      createPatient({ name: "Ada Lovelace" }),
-      createPatient({ name: "Grace Hopper" }),
-      createPatient({ name: "Alan Turing" }),
+      createPatient({ name: "Ada Lovelace", ownerId: OWNER }),
+      createPatient({ name: "Grace Hopper", ownerId: OWNER }),
+      createPatient({ name: "Alan Turing", ownerId: OWNER }),
     ];
 
     // Ordered by surname: Hopper, Lovelace, Turing.
@@ -214,11 +207,5 @@ describe("the order of the patient list", () => {
       "Ada Lovelace",
       "Alan Turing",
     ]);
-  });
-
-  it("shows the name the way the list does", () => {
-    const patient = createPatient({ name: "Ada Lovelace", reference: "R-17" });
-
-    expect(patientLabel(patient)).toBe("Lovelace, Ada (R-17)");
   });
 });

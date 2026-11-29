@@ -117,10 +117,8 @@ export interface TestConfig {
 export interface Patient {
   id: string;
   name: string;
-  /** The clinic's own reference for the patient, if there is one. */
-  reference: string;
-  /** Date of birth, if the operator records it. */
-  dateOfBirth: string;
+  /** The account that added the patient. Absent on patients saved before accounts. */
+  ownerId?: string;
   createdAt: string;
 }
 

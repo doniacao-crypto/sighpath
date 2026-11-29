@@ -46,25 +46,35 @@ export function isPatient(value: unknown): value is Patient {
   return (
     typeof candidate.id === "string" &&
     typeof candidate.name === "string" &&
-    typeof candidate.reference === "string" &&
-    typeof candidate.dateOfBirth === "string" &&
-    typeof candidate.createdAt === "string"
+    typeof candidate.createdAt === "string" &&
+    (candidate.ownerId === undefined || typeof candidate.ownerId === "string")
   );
+}
+
+/**
+ * The patients one account added.
+ *
+ * Patients saved before accounts existed have no owner; they are kept in storage but shown
+ * to no account.
+ */
+export function patientsOwnedBy(
+  patients: Patient[],
+  accountId: string
+): Patient[] {
+  return patients.filter((patient) => patient.ownerId === accountId);
 }
 
 /** Build a patient record. The identifier is derived from the name and the moment. */
 export function createPatient(input: {
   name: string;
-  reference?: string;
-  dateOfBirth?: string;
+  ownerId: string;
   now?: Date;
 }): Patient {
   const created = input.now ?? new Date();
   return {
     id: `${created.getTime().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     name: input.name.trim(),
-    reference: (input.reference ?? "").trim(),
-    dateOfBirth: (input.dateOfBirth ?? "").trim(),
+    ownerId: input.ownerId,
     createdAt: created.toISOString(),
   };
 }
@@ -72,7 +82,7 @@ export function createPatient(input: {
 /** Add a patient to the list and keep it. Returns the new list, or null when it failed. */
 export function addPatient(
   patients: Patient[],
-  input: { name: string; reference?: string; dateOfBirth?: string }
+  input: { name: string; ownerId: string }
 ): { patients: Patient[]; patient: Patient } | null {
   const patient = createPatient(input);
   const next = [...patients, patient];
@@ -80,24 +90,15 @@ export function addPatient(
   return { patients: next, patient };
 }
 
-/** Change a patient's details. */
+/** Change a patient's name. */
 export function updatePatient(
   patients: Patient[],
   id: string,
-  changes: { name?: string; reference?: string; dateOfBirth?: string }
+  changes: { name?: string }
 ): Patient[] | null {
   const next = patients.map((patient) =>
-    patient.id === id
-      ? {
-          ...patient,
-          ...(changes.name !== undefined ? { name: changes.name.trim() } : {}),
-          ...(changes.reference !== undefined
-            ? { reference: changes.reference.trim() }
-            : {}),
-          ...(changes.dateOfBirth !== undefined
-            ? { dateOfBirth: changes.dateOfBirth.trim() }
-            : {}),
-        }
+    patient.id === id && changes.name !== undefined
+      ? { ...patient, name: changes.name.trim() }
       : patient
   );
   if (!savePatients(next)) return null;
@@ -163,12 +164,18 @@ export function sortBySurname(patients: Patient[]): Patient[] {
   );
 }
 
-/** The name to show for a patient, with the reference and the date of birth. */
+/** The name to show for a patient, last name first. */
 export function patientLabel(patient: Patient | null): string {
   if (!patient) return "No patient selected";
-  const name = surnameFirst(patient.name);
-  const details = [patient.reference, patient.dateOfBirth]
-    .filter(Boolean)
-    .join(" · ");
-  return details ? `${name} (${details})` : name;
+  return surnameFirst(patient.name);
+}
+
+/**
+ * Whether a patient matches a search typed in the patient list, by either part of the name.
+ * An empty search matches everyone.
+ */
+export function matchesPatientSearch(patient: Patient, query: string): boolean {
+  const needle = query.trim().toLocaleLowerCase();
+  if (!needle) return true;
+  return patient.name.toLocaleLowerCase().includes(needle);
 }
