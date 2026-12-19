@@ -109,6 +109,7 @@ describe("fixation metrics", () => {
 
     expect(metrics).toEqual({
       bceaDeg2: 0,
+      headStillness: null,
       microsaccadeCount: 0,
       microsaccadeRateHz: 0,
       meanMicrosaccadeAmplitudeDeg: 0,

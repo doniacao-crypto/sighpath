@@ -21,6 +21,8 @@ import {
   patientById,
   patientLabel,
   patientsOwnedBy,
+  isValidPupilDistanceCm,
+  pupilDistanceScale,
   sessionsForPatient,
 } from "../lib/patients";
 import { AdminPanel } from "./AdminPanel";
@@ -28,6 +30,14 @@ import { Notifications } from "./Notifications";
 import { ReportPanel } from "./ReportPanel";
 import { canModerate } from "../lib/accountRules";
 import { AuthPanel } from "./AuthPanel";
+import { ScreenSizeSetup } from "./ScreenSizeSetup";
+import { DistanceCheck } from "./DistanceCheck";
+import type { DistanceStatus } from "../lib/distance";
+import {
+  loadScreenSizeCm,
+  readScreenResolution,
+  type ScreenSizeCm,
+} from "../lib/display";
 import { currentUser, logout } from "../lib/client/api";
 import type { AuthUser } from "../lib/accountRules";
 import { drawLandmarks, type NormalizedLandmark } from "../lib/landmarks";
@@ -159,6 +169,14 @@ export function App() {
   const [trackerError, setTrackerError] = useState<string | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
   const [calibrationRun, setCalibrationRun] = useState(0);
+  // This computer's physical screen size, set once on first use.
+  const [screenSizeCm, setScreenSizeCm] = useState<ScreenSizeCm | null>(null);
+  const [screenSizeChecked, setScreenSizeChecked] = useState(false);
+  // The real camera capture size, reported when the camera opens; null until then.
+  const [cameraResolution, setCameraResolution] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
 
   // Resources shared by every stage.
   const trackerRef = useRef<VisionTracker | null>(null);
@@ -166,8 +184,15 @@ export function App() {
   const sampleRef = useRef<EyeSample | null>(null);
   const gazeRef = useRef<GazePoint | null>(null);
   const landmarksRef = useRef<readonly NormalizedLandmark[] | null>(null);
+  // The distance between the two irises in the newest camera picture, for the distance check.
+  const interPupilPxRef = useRef<number | null>(null);
+  // The newest distance check result from the Home readout; null until a face is seen.
+  const [distanceStatusValue, setDistanceStatusValue] =
+    useState<DistanceStatus | null>(null);
   const stageSizeRef = useRef({ width: 0, height: 0 });
   const calibrationSizeRef = useRef({ width: 0, height: 0 });
+  const readInterPupilPx = useCallback(() => interPupilPxRef.current, []);
+  const readFrameWidthPx = useCallback(() => stageSizeRef.current.width, []);
   const controllerRef = useRef<StageController | null>(null);
   const cameraHostRef = useRef<HTMLDivElement | null>(null);
   const offscreenRef = useRef<HTMLCanvasElement | null>(null);
@@ -198,6 +223,13 @@ export function App() {
   useEffect(() => {
     const saved = window.localStorage.getItem(CAMERA_STORAGE_KEY);
     if (saved) setDeviceId(saved);
+  }, []);
+
+  // The screen size is read from this computer's storage once; until it is saved, the
+  // setup prompt is shown instead of the app.
+  useEffect(() => {
+    setScreenSizeCm(loadScreenSizeCm());
+    setScreenSizeChecked(true);
   }, []);
 
   useEffect(() => {
@@ -366,6 +398,7 @@ export function App() {
               // A slow detection must not overwrite the sample of a newer frame.
               if (requestId !== detectRequestRef.current) return;
               landmarksRef.current = result?.landmarks ?? null;
+              interPupilPxRef.current = result?.interPupilPx ?? null;
               applySample(result ? result.sample : null);
             })
             .catch(() => {
@@ -469,18 +502,37 @@ export function App() {
 
   const handleSessionComplete = useCallback(
     (completed: ProtocolSession) => {
-      // The run belongs to the patient who was selected when it was made.
-      const filed =
-        selectedPatientId === null
-          ? completed
-          : { ...completed, patientId: selectedPatientId };
+      // The run belongs to the patient who was selected when it was made. A pursuit run is
+      // corrected for that patient's pupil distance, as the desktop does: the degree error
+      // is scaled by 63 mm / pupil distance, and the distance used is kept on the run.
+      const patient = patientById(patients, selectedPatientId);
+      const pupilDistanceCm = patient?.pupilDistanceCm;
+      const correctable =
+        pupilDistanceCm !== undefined &&
+        isValidPupilDistanceCm(pupilDistanceCm);
+      let filed: ProtocolSession = completed;
+      if (selectedPatientId !== null) {
+        filed = { ...completed, patientId: selectedPatientId };
+      }
+      if (correctable && filed.protocol === "pursuit") {
+        filed = {
+          ...filed,
+          pupilDistanceCm,
+          metrics: {
+            ...filed.metrics,
+            accuracyDegrees:
+              filed.metrics.accuracyDegrees *
+              pupilDistanceScale(pupilDistanceCm),
+          },
+        };
+      }
       const next = [filed, ...history].slice(0, MAX_STORED_SESSIONS);
       setHistory(next);
       persistHistory(next);
       setSession(filed);
       setStage("results");
     },
-    [history, persistHistory, selectedPatientId]
+    [history, patients, persistHistory, selectedPatientId]
   );
 
   const handleSelectPatient = useCallback((id: string | null) => {
@@ -499,7 +551,7 @@ export function App() {
   // The handlers work on the full stored list, so one account never overwrites another's
   // patients; the panel only ever shows the signed-in account's slice of it.
   const handleAddPatient = useCallback(
-    (input: { name: string }) => {
+    (input: { name: string; pupilDistanceCm: number }) => {
       if (signedInId === null) return;
       const result = addPatient(loadPatients(), {
         ...input,
@@ -563,6 +615,12 @@ export function App() {
   );
   const visibleHistory = sessionsForPatient(accountHistory, selectedPatientId);
   const selectedPatient = patientById(patients, selectedPatientId);
+  // Calibration and tests need the selected patient's pupil distance; without it the
+  // degree measurements cannot be corrected for that patient.
+  const hasCalibratablePatient =
+    selectedPatient !== null &&
+    selectedPatient.pupilDistanceCm !== undefined &&
+    isValidPupilDistanceCm(selectedPatient.pupilDistanceCm);
   const runCounts = accountHistory.reduce<Record<string, number>>(
     (counts, session) => {
       if (!session.patientId) return counts;
@@ -595,6 +653,27 @@ export function App() {
         </header>
         <main className="sp-main">
           <AuthPanel onSignedIn={handleSignedIn} />
+        </main>
+      </div>
+    );
+  }
+
+  if (screenSizeCm === null) {
+    return (
+      <div className="sp-app">
+        <header className="sp-header">
+          <div className="sp-brand">
+            <span className="sp-brand-mark">SightPath</span>
+          </div>
+        </header>
+        <main className="sp-main">
+          {screenSizeChecked ? (
+            <ScreenSizeSetup onSaved={setScreenSizeCm} />
+          ) : (
+            <p className="sp-text-dim">
+              Loading this computer&apos;s settings…
+            </p>
+          )}
         </main>
       </div>
     );
@@ -672,6 +751,7 @@ export function App() {
                 active
                 deviceId={deviceId}
                 facingMode="user"
+                onResolution={setCameraResolution}
                 onFrame={handleFrame}
                 onDraw={handleDraw}
                 onError={handleCameraError}
@@ -686,13 +766,26 @@ export function App() {
 
         {tab === "home" && stage === "home" && (
           <HomeStage
+            distanceOk={distanceStatusValue === "ok"}
+            cameraResolution={cameraResolution}
+            screenResolution={readScreenResolution()}
+            distanceReadout={
+              selectedPatient?.pupilDistanceCm !== undefined ? (
+                <DistanceCheck
+                  readInterPupilPx={readInterPupilPx}
+                  readFrameWidthPx={readFrameWidthPx}
+                  pupilDistanceCm={selectedPatient.pupilDistanceCm}
+                  onStatus={setDistanceStatusValue}
+                />
+              ) : null
+            }
             cameras={cameras}
             deviceId={deviceId}
             hasModel={model !== null}
-            hasPatient={selectedPatient !== null}
+            hasPatient={hasCalibratablePatient}
             onDeviceChange={handleDeviceChange}
             onStartCalibration={() => {
-              if (selectedPatient !== null) setStage("calibration");
+              if (hasCalibratablePatient) setStage("calibration");
             }}
             onStartTest={() => setStage("test")}
             onStartProtocol={(protocol) =>
@@ -722,6 +815,7 @@ export function App() {
           <TestStage
             controllerRef={controllerRef}
             model={model}
+            screenSizeCm={screenSizeCm}
             onComplete={handleSessionComplete}
             onCancel={() => setStage("home")}
           />
@@ -734,6 +828,7 @@ export function App() {
             model={model}
             deviceId={deviceId}
             calibrationSize={calibrationSizeRef.current}
+            screenSizeCm={screenSizeCm}
             onComplete={handleSessionComplete}
             onCancel={() => setStage("home")}
           />
@@ -746,6 +841,7 @@ export function App() {
             model={model}
             deviceId={deviceId}
             calibrationSize={calibrationSizeRef.current}
+            screenSizeCm={screenSizeCm}
             onComplete={handleSessionComplete}
             onCancel={() => setStage("home")}
           />
@@ -758,6 +854,7 @@ export function App() {
             model={model}
             deviceId={deviceId}
             calibrationSize={calibrationSizeRef.current}
+            screenSizeCm={screenSizeCm}
             onComplete={handleSessionComplete}
             onCancel={() => setStage("home")}
           />

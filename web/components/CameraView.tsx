@@ -27,6 +27,8 @@ export interface CameraViewProps {
     height: number
   ) => void;
   onError?: (message: string) => void;
+  /** Called with the camera's real capture size once it opens. */
+  onResolution?: (size: { width: number; height: number }) => void;
 }
 
 /**
@@ -42,6 +44,7 @@ export function CameraView({
   onFrame,
   onDraw,
   onError,
+  onResolution,
 }: CameraViewProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -51,11 +54,13 @@ export function CameraView({
   const onFrameRef = useRef(onFrame);
   const onDrawRef = useRef(onDraw);
   const onErrorRef = useRef(onError);
+  const onResolutionRef = useRef(onResolution);
 
   useEffect(() => {
     onFrameRef.current = onFrame;
     onDrawRef.current = onDraw;
     onErrorRef.current = onError;
+    onResolutionRef.current = onResolution;
   });
 
   useEffect(() => {
@@ -118,6 +123,15 @@ export function CameraView({
         await video.play();
       } catch {
         // Autoplay may be refused; the frames arrive as soon as the video starts.
+      }
+      // The size the camera really delivers, which can differ from the size asked for.
+      const track = stream.getVideoTracks()[0];
+      const settings = track?.getSettings();
+      if (settings?.width && settings?.height) {
+        onResolutionRef.current?.({
+          width: settings.width,
+          height: settings.height,
+        });
       }
 
       const draw = () => {

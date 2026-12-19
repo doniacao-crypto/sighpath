@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import {
+  isValidPupilDistanceCm,
   matchesPatientSearch,
   sortBySurname,
   surnameFirst,
@@ -16,7 +17,7 @@ export interface PatientPanelProps {
   /** How many runs each patient has. */
   runCounts: Record<string, number>;
   onSelect(id: string | null): void;
-  onAdd(input: { name: string }): void;
+  onAdd(input: { name: string; pupilDistanceCm: number }): void;
   onDelete(id: string): void;
 }
 
@@ -36,9 +37,16 @@ export function PatientPanel({
 }: PatientPanelProps) {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [pupilDistance, setPupilDistance] = useState("");
   const [query, setQuery] = useState("");
 
-  const canAdd = firstName.trim().length > 0 && lastName.trim().length > 0;
+  const pupilDistanceCm = Number(pupilDistance);
+  const pupilDistanceValid =
+    pupilDistance.trim() !== "" && isValidPupilDistanceCm(pupilDistanceCm);
+  const canAdd =
+    firstName.trim().length > 0 &&
+    lastName.trim().length > 0 &&
+    pupilDistanceValid;
 
   const shownPatients = sortBySurname(patients).filter((patient) =>
     matchesPatientSearch(patient, query)
@@ -46,9 +54,13 @@ export function PatientPanel({
 
   const add = () => {
     if (!canAdd) return;
-    onAdd({ name: `${firstName.trim()} ${lastName.trim()}` });
+    onAdd({
+      name: `${firstName.trim()} ${lastName.trim()}`,
+      pupilDistanceCm,
+    });
     setFirstName("");
     setLastName("");
+    setPupilDistance("");
   };
 
   return (
@@ -119,9 +131,14 @@ export function PatientPanel({
                     {surnameFirst(patient.name)}
                   </div>
                   <div className="sp-history-meta">
-                    {`${runCounts[patient.id] ?? 0} run${
-                      (runCounts[patient.id] ?? 0) === 1 ? "" : "s"
-                    }`}
+                    {[
+                      patient.pupilDistanceCm !== undefined
+                        ? `Pupil distance ${patient.pupilDistanceCm} cm`
+                        : "No pupil distance",
+                      `${runCounts[patient.id] ?? 0} run${
+                        (runCounts[patient.id] ?? 0) === 1 ? "" : "s"
+                      }`,
+                    ].join(" · ")}
                   </div>
                 </div>
                 <button
@@ -167,13 +184,34 @@ export function PatientPanel({
           />
         </div>
       </div>
+      <div className="sp-field" style={{ marginTop: "0.75rem" }}>
+        <label className="sp-label" htmlFor="patient-pupil-distance">
+          Pupil distance (cm)
+        </label>
+        <input
+          id="patient-pupil-distance"
+          className="sp-select"
+          inputMode="decimal"
+          value={pupilDistance}
+          onChange={(event) => setPupilDistance(event.target.value)}
+          placeholder="4 to 8 cm, e.g. 6.3"
+        />
+        <p className="sp-text-dim">
+          Measure from the centre of one pupil to the centre of the other. It is
+          needed for calibration and tests.
+        </p>
+      </div>
       <div className="sp-actions" style={{ marginTop: "0.75rem" }}>
         <button
           type="button"
           className="sp-button sp-button--primary"
           onClick={add}
           disabled={!canAdd}
-          title={canAdd ? undefined : "A patient needs a first and last name"}
+          title={
+            canAdd
+              ? undefined
+              : "A patient needs a first name, last name and pupil distance"
+          }
         >
           Add patient
         </button>

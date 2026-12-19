@@ -17,6 +17,7 @@
  */
 
 import type { ScreenGeometry } from "./types";
+import { headStillnessFromSamples } from "./metrics";
 
 /** The protocols the browser can run. */
 export type SaccadeTestType = "horizontal" | "vertical" | "antisaccade";
@@ -55,7 +56,13 @@ export interface SaccadeTrialPlan {
 export interface SaccadeTrialRecord {
   plan: SaccadeTrialPlan;
   /** The gaze samples between the target appearing and the end of the trial. */
-  samples: { x: number; y: number; t: number }[];
+  samples: {
+    x: number;
+    y: number;
+    t: number;
+    headPitch?: number;
+    headYaw?: number;
+  }[];
   /** When the target appeared, in the same time base as the samples. */
   targetOnsetT: number;
   /**
@@ -106,6 +113,8 @@ export interface SaccadeMetrics {
   /** Share of trials whose saccade started between 80 and 130 ms. */
   expressSaccadeRate: number;
   perTrial: SaccadeTrialMetrics[];
+  /** How still the head was held, 0 to 100; null when the run recorded no head pose. */
+  headStillness: number | null;
 }
 
 /** The settings a run is planned with. */
@@ -402,5 +411,8 @@ export function computeSaccadeMetrics(
         ? 0
         : perTrial.filter((trial) => trial.express).length / numTrials,
     perTrial,
+    headStillness: headStillnessFromSamples(
+      records.flatMap((record) => record.samples)
+    ),
   };
 }

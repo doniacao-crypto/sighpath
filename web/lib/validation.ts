@@ -12,6 +12,7 @@
 
 import { populationStd } from "./features";
 import type { ScreenGeometry } from "./types";
+import { headStillnessFromSamples } from "./metrics";
 
 /** The layouts the validation test can present. */
 export type ValidationPattern = "grid_9" | "grid_16" | "random_20";
@@ -21,7 +22,7 @@ export interface ValidationPointResult {
   x: number;
   y: number;
   /** The gaze samples collected while the subject looked at the point. */
-  samples: { x: number; y: number }[];
+  samples: { x: number; y: number; headPitch?: number; headYaw?: number }[];
 }
 
 /** What the subject's gaze did at one validation point. */
@@ -52,6 +53,8 @@ export interface ValidationMetrics {
   meetsClinicalThreshold: boolean;
   /** One entry per point that collected samples, in the order the points were measured. */
   perPoint: ValidationPointOutcome[];
+  /** How still the head was held, 0 to 100; null when the run recorded no head pose. */
+  headStillness: number | null;
 }
 
 /**
@@ -206,6 +209,9 @@ export function computeValidationMetrics(
     meetsClinicalThreshold:
       accuracyDegrees !== null && accuracyDegrees < CLINICAL_THRESHOLD_DEG,
     perPoint,
+    headStillness: headStillnessFromSamples(
+      points.flatMap((point) => point.samples)
+    ),
   };
 }
 

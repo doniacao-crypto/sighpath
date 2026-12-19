@@ -149,7 +149,12 @@ export class ValidationProtocol {
     if (point.samples.length >= this.settings.samplesPerPoint) return false;
     if (frame.gaze === null) return false;
 
-    point.samples.push({ x: frame.gaze.x, y: frame.gaze.y });
+    point.samples.push({
+      x: frame.gaze.x,
+      y: frame.gaze.y,
+      headPitch: frame.sample?.headPitch,
+      headYaw: frame.sample?.headYaw,
+    });
     return false;
   }
 }

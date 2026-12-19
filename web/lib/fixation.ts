@@ -8,7 +8,7 @@
  * code and the tests assert that this port reproduces them.
  */
 
-import { pixelsToDegrees } from "./metrics";
+import { headStillnessFromSamples, pixelsToDegrees } from "./metrics";
 import type { ScreenGeometry, TrackingFrame } from "./types";
 
 /**
@@ -36,6 +36,8 @@ export interface FixationMetrics {
   bceaDeg2: number;
   /** Number of microsaccades detected in the run. */
   microsaccadeCount: number;
+  /** How still the head was held, 0 to 100; null when the run recorded no head pose. */
+  headStillness: number | null;
   /** Microsaccades per second. */
   microsaccadeRateHz: number;
   /** Mean microsaccade amplitude in degrees. */
@@ -71,6 +73,7 @@ export function computeFixationMetrics(
   // than as NaN, so a run that failed to track cannot be mistaken for a good one.
   const neutral: FixationMetrics = {
     bceaDeg2: 0,
+    headStillness: null,
     microsaccadeCount: 0,
     microsaccadeRateHz: 0,
     meanMicrosaccadeAmplitudeDeg: 0,
@@ -182,6 +185,7 @@ export function computeFixationMetrics(
     microsaccadeRateHz,
     meanMicrosaccadeAmplitudeDeg,
     stabilityDeg,
+    headStillness: headStillnessFromSamples(frames),
     smoothness,
     trackingRatio,
     rmsErrorDeg,

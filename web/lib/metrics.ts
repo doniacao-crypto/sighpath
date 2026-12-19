@@ -56,6 +56,71 @@ export function pixelsToDegrees(
 }
 
 /**
+ * Per-frame head stillness, 0 to 1, against the run's neutral pose. Movement under the
+ * deadband is landmark jitter and scores 1; movement past the decay distance scores 0.
+ */
+function headStillnessFrame(
+  frame: { headPitch: number; headYaw: number },
+  reference: { pitch: number; yaw: number }
+): number {
+  const drift = Math.hypot(
+    frame.headPitch - reference.pitch,
+    frame.headYaw - reference.yaw
+  );
+  return clip(1 - (drift - HEAD_DEADBAND_DEG) / HEAD_DECAY_DEG, 0, 1);
+}
+
+/** The median head pose of a run: the neutral pose every frame is scored against. */
+function referencePose(valid: { headPitch: number; headYaw: number }[]): {
+  pitch: number;
+  yaw: number;
+} {
+  const pitches = valid.map((frame) => frame.headPitch).sort((a, b) => a - b);
+  const yaws = valid.map((frame) => frame.headYaw).sort((a, b) => a - b);
+  return { pitch: median(pitches), yaw: median(yaws) };
+}
+
+/** Per-frame head stillness of every valid frame in a run, 0 to 1. */
+export function headStillnessPerFrame(
+  valid: { headPitch: number; headYaw: number }[]
+): number[] {
+  const reference = referencePose(valid);
+  return valid.map((frame) => headStillnessFrame(frame, reference));
+}
+
+/** Mean head stillness of a run, 0 to 100. */
+export function headStillnessScore(
+  valid: { headPitch: number; headYaw: number }[]
+): number {
+  if (valid.length === 0) return 0;
+  return mean(headStillnessPerFrame(valid)) * 100;
+}
+
+/**
+ * Head stillness of any run from its samples, 0 to 100. Samples recorded before head pose
+ * was captured have no pose and are left out. Returns null when no sample carries a pose,
+ * so an older run shows no head score instead of a false zero.
+ */
+export function headStillnessFromSamples(
+  samples: { headPitch?: number; headYaw?: number }[]
+): number | null {
+  const posed = samples.filter(
+    (sample): sample is { headPitch: number; headYaw: number } =>
+      sample.headPitch !== undefined && sample.headYaw !== undefined
+  );
+  if (posed.length === 0) return null;
+  return headStillnessScore(posed);
+}
+
+/** Median of an already sorted list. */
+function median(sorted: number[]): number {
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0
+    ? (sorted[middle - 1] + sorted[middle]) / 2
+    : sorted[middle];
+}
+
+/**
  * Compute every measurement for a recorded run.
  *
  * `frames` must be the frames of one run; frames without a usable gaze estimate are
@@ -98,31 +163,8 @@ export function computePursuitMetrics(
   );
   const avgDistancePx = mean(distances);
 
-  // Head stillness, measured against the median pose of the run.
-  const pitches = valid.map((frame) => frame.headPitch);
-  const yaws = valid.map((frame) => frame.headYaw);
-  // The neutral pose of the run is the median pose: every frame is then scored for how
-  // far it drifted from it.
-  const sortedPitches = [...pitches].sort((a, b) => a - b);
-  const sortedYaws = [...yaws].sort((a, b) => a - b);
-  const middle = Math.floor(sortedPitches.length / 2);
-  const referencePitch =
-    sortedPitches.length % 2 === 0
-      ? (sortedPitches[middle - 1] + sortedPitches[middle]) / 2
-      : sortedPitches[middle];
-  const referenceYaw =
-    sortedYaws.length % 2 === 0
-      ? (sortedYaws[middle - 1] + sortedYaws[middle]) / 2
-      : sortedYaws[middle];
-
-  const stillness = valid.map((frame) => {
-    const drift = Math.hypot(
-      frame.headPitch - referencePitch,
-      frame.headYaw - referenceYaw
-    );
-    return clip(1 - (drift - HEAD_DEADBAND_DEG) / HEAD_DECAY_DEG, 0, 1);
-  });
-  const headStillness = mean(stillness) * 100;
+  const headStillness = headStillnessScore(valid);
+  const stillness = headStillnessPerFrame(valid);
 
   // The eye scores are charged for head movement as well, but gently: the head has its own
   // score, and charging it twice squashed every result.

@@ -11,10 +11,12 @@ import {
   addPatient,
   createPatient,
   deletePatient,
+  isValidPupilDistanceCm,
   loadPatients,
   matchesPatientSearch,
   patientById,
   patientLabel,
+  pupilDistanceScale,
   savePatients,
   sessionsForPatient,
   sortBySurname,
@@ -24,6 +26,7 @@ import {
 import type { Patient, ProtocolSession, TestSession } from "../lib/types";
 
 const OWNER = "account-1";
+const PUPIL_CM = 6.3;
 
 class MemoryStorage {
   private readonly values = new Map<string, string>();
@@ -84,13 +87,17 @@ beforeEach(() => {
 });
 
 describe("the patient list", () => {
-  it("stores a patient and reads it back", () => {
-    const result = addPatient([], { name: "  Ada Lovelace ", ownerId: OWNER });
+  it("stores a patient with their pupil distance and reads it back", () => {
+    const result = addPatient([], {
+      name: "  Ada Lovelace ",
+      ownerId: OWNER,
+      pupilDistanceCm: PUPIL_CM,
+    });
 
     expect(result).not.toBeNull();
     const patient = result!.patient;
     expect(patient.name).toBe("Ada Lovelace");
-    expect(patient.ownerId).toBe(OWNER);
+    expect(patient.pupilDistanceCm).toBe(PUPIL_CM);
 
     const stored = loadPatients();
     expect(stored).toHaveLength(1);
@@ -98,7 +105,11 @@ describe("the patient list", () => {
   });
 
   it("changes a patient's name", () => {
-    const patient = createPatient({ name: "Grace Hopper", ownerId: OWNER });
+    const patient = createPatient({
+      name: "Grace Hopper",
+      ownerId: OWNER,
+      pupilDistanceCm: PUPIL_CM,
+    });
     savePatients([patient]);
 
     const updated = updatePatient([patient], patient.id, {
@@ -111,8 +122,16 @@ describe("the patient list", () => {
   });
 
   it("removes a patient and leaves the others", () => {
-    const first = createPatient({ name: "One", ownerId: OWNER });
-    const second = createPatient({ name: "Two", ownerId: OWNER });
+    const first = createPatient({
+      name: "One",
+      ownerId: OWNER,
+      pupilDistanceCm: PUPIL_CM,
+    });
+    const second = createPatient({
+      name: "Two",
+      ownerId: OWNER,
+      pupilDistanceCm: PUPIL_CM,
+    });
     savePatients([first, second]);
 
     const remaining = deletePatient([first, second], first.id);
@@ -136,7 +155,11 @@ describe("the patient list", () => {
   });
 
   it("finds a patient by their identifier", () => {
-    const patient = createPatient({ name: "Katherine", ownerId: OWNER });
+    const patient = createPatient({
+      name: "Katherine",
+      ownerId: OWNER,
+      pupilDistanceCm: PUPIL_CM,
+    });
     const patients: Patient[] = [patient];
 
     expect(patientById(patients, patient.id)?.name).toBe("Katherine");
@@ -145,19 +168,49 @@ describe("the patient list", () => {
   });
 
   it("shows the name last name first, and no name when none is selected", () => {
-    const patient = createPatient({ name: "Ada Lovelace", ownerId: OWNER });
+    const patient = createPatient({
+      name: "Ada Lovelace",
+      ownerId: OWNER,
+      pupilDistanceCm: PUPIL_CM,
+    });
 
     expect(patientLabel(patient)).toBe("Lovelace, Ada");
     expect(patientLabel(null)).toBe("No patient selected");
   });
 
   it("matches a search on either part of the name", () => {
-    const patient = createPatient({ name: "Ada Lovelace", ownerId: OWNER });
+    const patient = createPatient({
+      name: "Ada Lovelace",
+      ownerId: OWNER,
+      pupilDistanceCm: PUPIL_CM,
+    });
 
     expect(matchesPatientSearch(patient, "ada")).toBe(true);
     expect(matchesPatientSearch(patient, "LOVE")).toBe(true);
     expect(matchesPatientSearch(patient, "turing")).toBe(false);
     expect(matchesPatientSearch(patient, "   ")).toBe(true);
+  });
+});
+
+describe("the pupil distance", () => {
+  it("accepts 4 to 8 cm and refuses anything else", () => {
+    expect(isValidPupilDistanceCm(4)).toBe(true);
+    expect(isValidPupilDistanceCm(8)).toBe(true);
+    expect(isValidPupilDistanceCm(3.9)).toBe(false);
+    expect(isValidPupilDistanceCm(8.1)).toBe(false);
+    expect(isValidPupilDistanceCm(Number.NaN)).toBe(false);
+  });
+
+  it("scales degree measurements by 63 mm over the patient's distance", () => {
+    // A 6.3 cm patient is the reference: no change.
+    expect(pupilDistanceScale(6.3)).toBeCloseTo(1, 12);
+    // A wider 7.0 cm spacing needs a smaller factor, so the error is reported larger.
+    expect(pupilDistanceScale(7)).toBeCloseTo(63 / 70, 12);
+  });
+
+  it("leaves measurements unchanged when no valid pupil distance is recorded", () => {
+    expect(pupilDistanceScale(undefined)).toBe(1);
+    expect(pupilDistanceScale(9)).toBe(1);
   });
 });
 
@@ -196,9 +249,21 @@ describe("the order of the patient list", () => {
 
   it("orders the list by last name", () => {
     const patients = [
-      createPatient({ name: "Ada Lovelace", ownerId: OWNER }),
-      createPatient({ name: "Grace Hopper", ownerId: OWNER }),
-      createPatient({ name: "Alan Turing", ownerId: OWNER }),
+      createPatient({
+        name: "Ada Lovelace",
+        ownerId: OWNER,
+        pupilDistanceCm: PUPIL_CM,
+      }),
+      createPatient({
+        name: "Grace Hopper",
+        ownerId: OWNER,
+        pupilDistanceCm: PUPIL_CM,
+      }),
+      createPatient({
+        name: "Alan Turing",
+        ownerId: OWNER,
+        pupilDistanceCm: PUPIL_CM,
+      }),
     ];
 
     // Ordered by surname: Hopper, Lovelace, Turing.

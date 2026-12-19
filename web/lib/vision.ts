@@ -58,6 +58,8 @@ export interface VisionOptions {
 export interface VisionFrame {
   sample: EyeSample;
   landmarks: readonly NormalizedLandmark[];
+  /** Distance between the two iris centres in the picture, in pixels of this frame. */
+  interPupilPx: number;
 }
 
 /**
@@ -172,7 +174,11 @@ export class VisionTracker {
       faceDetected: true,
       isBlinking,
     };
-    return { sample, landmarks };
+    const interPupilPx = Math.hypot(
+      (landmarks[LEFT_IRIS_CENTRE].x - landmarks[RIGHT_IRIS_CENTRE].x) * width,
+      (landmarks[LEFT_IRIS_CENTRE].y - landmarks[RIGHT_IRIS_CENTRE].y) * height
+    );
+    return { sample, landmarks, interPupilPx };
   }
 
   /** Release the model. The tracker cannot be used afterwards. */

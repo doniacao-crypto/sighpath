@@ -13,6 +13,35 @@
 
 import type { Patient, ProtocolSession } from "./types";
 
+/** The range a pupil distance can be entered in, in centimetres: the desktop's range. */
+export const PUPIL_DISTANCE_MIN_CM = 4;
+export const PUPIL_DISTANCE_MAX_CM = 8;
+
+/** The reference the desktop corrects degree measurements against: 63 mm. */
+export const REFERENCE_PUPIL_DISTANCE_MM = 63;
+
+/** Whether a pupil distance (cm) is in the accepted range. */
+export function isValidPupilDistanceCm(value: number): boolean {
+  return (
+    Number.isFinite(value) &&
+    value >= PUPIL_DISTANCE_MIN_CM &&
+    value <= PUPIL_DISTANCE_MAX_CM
+  );
+}
+
+/**
+ * The factor that scales degree measurements for one patient's interpupillary distance,
+ * as the desktop does: a wider eye spacing moves the iris further per degree of gaze.
+ * Returns 1 when no valid pupil distance is recorded.
+ */
+export function pupilDistanceScale(
+  pupilDistanceCm: number | undefined
+): number {
+  if (pupilDistanceCm === undefined || !isValidPupilDistanceCm(pupilDistanceCm))
+    return 1;
+  return REFERENCE_PUPIL_DISTANCE_MM / (pupilDistanceCm * 10);
+}
+
 /** Where the patient list is kept. */
 export const PATIENT_STORAGE_KEY = "sightpath.patients";
 
@@ -68,6 +97,7 @@ export function patientsOwnedBy(
 export function createPatient(input: {
   name: string;
   ownerId: string;
+  pupilDistanceCm: number;
   now?: Date;
 }): Patient {
   const created = input.now ?? new Date();
@@ -75,6 +105,7 @@ export function createPatient(input: {
     id: `${created.getTime().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     name: input.name.trim(),
     ownerId: input.ownerId,
+    pupilDistanceCm: input.pupilDistanceCm,
     createdAt: created.toISOString(),
   };
 }
@@ -82,7 +113,7 @@ export function createPatient(input: {
 /** Add a patient to the list and keep it. Returns the new list, or null when it failed. */
 export function addPatient(
   patients: Patient[],
-  input: { name: string; ownerId: string }
+  input: { name: string; ownerId: string; pupilDistanceCm: number }
 ): { patients: Patient[]; patient: Patient } | null {
   const patient = createPatient(input);
   const next = [...patients, patient];

@@ -174,6 +174,8 @@ export class SaccadeProtocol {
           x: frame.gaze.x,
           y: frame.gaze.y,
           t: frame.timestamp,
+          headPitch: frame.sample?.headPitch,
+          headYaw: frame.sample?.headYaw,
         });
       }
     }

@@ -15,11 +15,10 @@ import type {
   TestSession,
   TrackingFrame,
 } from "../lib/types";
+import type { ScreenSizeCm } from "../lib/display";
 
-/** The nominal panel the degree metrics assume: a 16:9 screen seen from 60 cm. */
-const NOMINAL_WIDTH_CM = 53.1;
-const NOMINAL_HEIGHT_CM = 29.9;
-const VIEWING_DISTANCE_CM = 60;
+/** The viewing distance the degree metrics assume until the distance is measured. */
+const ASSUMED_VIEWING_DISTANCE_CM = 60;
 /** Radius of the target dot, in pixels. */
 const TARGET_RADIUS_PX = 16;
 
@@ -36,6 +35,8 @@ const SPEEDS = [0.25, 0.5, 0.75, 1.0];
 export interface TestStageProps {
   controllerRef: RefObject<StageController | null>;
   model: GazeModel | null;
+  /** This computer's physical screen size, in centimetres. */
+  screenSizeCm: ScreenSizeCm;
   onComplete(session: TestSession): void;
   onCancel(): void;
 }
@@ -43,6 +44,7 @@ export interface TestStageProps {
 export function TestStage({
   controllerRef,
   model,
+  screenSizeCm,
   onComplete,
   onCancel,
 }: TestStageProps) {
@@ -120,9 +122,9 @@ export function TestStage({
         const screen: ScreenGeometry = {
           widthPx: width,
           heightPx: height,
-          widthCm: NOMINAL_WIDTH_CM,
-          heightCm: NOMINAL_HEIGHT_CM,
-          viewingDistanceCm: VIEWING_DISTANCE_CM,
+          widthCm: screenSizeCm.widthCm,
+          heightCm: screenSizeCm.heightCm,
+          viewingDistanceCm: ASSUMED_VIEWING_DISTANCE_CM,
         };
         const frames = framesRef.current.slice();
         const metrics = computePursuitMetrics(frames, screen);
@@ -144,7 +146,7 @@ export function TestStage({
         onComplete(session);
       }
     },
-    [onComplete]
+    [onComplete, screenSizeCm]
   );
 
   const handleDraw = useCallback(

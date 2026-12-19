@@ -34,16 +34,15 @@ import type {
   ProtocolSession,
   ScreenGeometry,
 } from "../lib/types";
+import type { ScreenSizeCm } from "../lib/display";
 import { VisionTracker } from "../lib/vision";
 
 import type { FixationSettings } from "./FixationStage";
 import type { SaccadeSettings } from "./SaccadeStage";
 import type { ValidationSettings } from "./ValidationStage";
 
-/** The nominal panel the degree metrics assume: a 16:9 screen seen from 60 cm. */
-const NOMINAL_WIDTH_CM = 53.1;
-const NOMINAL_HEIGHT_CM = 29.9;
-const VIEWING_DISTANCE_CM = 60;
+/** The viewing distance the degree metrics assume until the distance is measured. */
+const ASSUMED_VIEWING_DISTANCE_CM = 60;
 
 /** A position on the stage, in pixels. */
 export interface ProtocolGaze {
@@ -82,6 +81,8 @@ interface ProtocolStageBaseProps {
   deviceId?: string | null;
   /** The size of the stage the gaze model was fitted on, in pixels. */
   calibrationSize?: { width: number; height: number };
+  /** This computer's physical screen size, in centimetres. */
+  screenSizeCm: ScreenSizeCm;
   /** The finished run. */
   onComplete(session: ProtocolSession): void;
   /** The operator left the protocol. */
@@ -130,9 +131,9 @@ export function ProtocolStage(props: ProtocolStageProps) {
   const screenRef = useRef<ScreenGeometry>({
     widthPx: 0,
     heightPx: 0,
-    widthCm: NOMINAL_WIDTH_CM,
-    heightCm: NOMINAL_HEIGHT_CM,
-    viewingDistanceCm: VIEWING_DISTANCE_CM,
+    widthCm: props.screenSizeCm.widthCm,
+    heightCm: props.screenSizeCm.heightCm,
+    viewingDistanceCm: ASSUMED_VIEWING_DISTANCE_CM,
   });
   const calibrationSizeRef = useRef(
     props.calibrationSize ?? { width: 0, height: 0 }

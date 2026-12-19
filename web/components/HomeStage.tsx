@@ -1,5 +1,5 @@
 "use client";
-
+import type { ReactNode } from "react";
 /** A camera the operator can pick from. */
 export interface CameraOption {
   deviceId: string;
@@ -13,6 +13,14 @@ export interface HomeStageProps {
   hasModel: boolean;
   /** True once a patient is selected; calibration is filed under that patient. */
   hasPatient: boolean;
+  /** True when the patient is at a comfortable distance from the camera. */
+  distanceOk: boolean;
+  /** The live distance readout, shown above the start buttons. */
+  distanceReadout: ReactNode;
+  /** The camera's real capture size, or null until the camera has opened. */
+  cameraResolution: { width: number; height: number } | null;
+  /** This computer's screen size in pixels. */
+  screenResolution: { screenWidthPx: number; screenHeightPx: number };
   onDeviceChange(deviceId: string): void;
   onStartCalibration(): void;
   onStartTest(): void;
@@ -25,6 +33,10 @@ export function HomeStage({
   deviceId,
   hasModel,
   hasPatient,
+  distanceOk,
+  distanceReadout,
+  cameraResolution,
+  screenResolution,
   onDeviceChange,
   onStartCalibration,
   onStartTest,
@@ -101,13 +113,30 @@ export function HomeStage({
         </div>
       )}
 
+      {distanceReadout}
+
+      <p className="sp-text-dim" style={{ marginTop: "0.75rem" }}>
+        Screen: {screenResolution.screenWidthPx} ×{" "}
+        {screenResolution.screenHeightPx} px. Camera:{" "}
+        {cameraResolution === null
+          ? "opening…"
+          : `${cameraResolution.width} × ${cameraResolution.height} px`}
+        .
+      </p>
+
       <div className="sp-actions">
         <button
           type="button"
           className="sp-button sp-button--primary"
           onClick={onStartCalibration}
-          disabled={!hasPatient}
-          title={hasPatient ? undefined : "Choose a patient before calibrating"}
+          disabled={!hasPatient || !distanceOk}
+          title={
+            !hasPatient
+              ? "Choose a patient before calibrating"
+              : !distanceOk
+                ? "Sit at a comfortable distance from the camera first"
+                : undefined
+          }
         >
           Start calibration
         </button>
@@ -115,7 +144,7 @@ export function HomeStage({
           type="button"
           className="sp-button"
           onClick={onStartTest}
-          disabled={!hasModel}
+          disabled={!hasModel || !distanceOk}
           title={hasModel ? undefined : "Calibrate before running a test"}
         >
           Run a pursuit test
@@ -133,7 +162,7 @@ export function HomeStage({
           type="button"
           className="sp-button"
           onClick={() => onStartProtocol("saccade")}
-          disabled={!hasModel}
+          disabled={!hasModel || !distanceOk}
           title={hasModel ? undefined : "Calibrate before running a test"}
         >
           Saccade test
@@ -142,7 +171,7 @@ export function HomeStage({
           type="button"
           className="sp-button"
           onClick={() => onStartProtocol("fixation")}
-          disabled={!hasModel}
+          disabled={!hasModel || !distanceOk}
           title={hasModel ? undefined : "Calibrate before running a test"}
         >
           Fixation stability
@@ -151,7 +180,7 @@ export function HomeStage({
           type="button"
           className="sp-button"
           onClick={() => onStartProtocol("validation")}
-          disabled={!hasModel}
+          disabled={!hasModel || !distanceOk}
           title={hasModel ? undefined : "Calibrate before running a test"}
         >
           Gaze accuracy validation

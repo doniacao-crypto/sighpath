@@ -84,6 +84,8 @@ export interface PursuitMetrics {
 export interface TestSession {
   /** The patient this run belongs to, when one is selected. */
   patientId?: string;
+  /** Pupil distance (cm) the degree measurements were corrected with, when a patient had one. */
+  pupilDistanceCm?: number;
   /** The protocol the run belongs to. */
   protocol: "pursuit";
   id: string;
@@ -119,6 +121,8 @@ export interface Patient {
   name: string;
   /** The account that added the patient. Absent on patients saved before accounts. */
   ownerId?: string;
+  /** Interpupillary distance in centimetres (4 to 8). Corrects the degree measurements. */
+  pupilDistanceCm?: number;
   createdAt: string;
 }
 
